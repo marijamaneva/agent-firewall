@@ -1,0 +1,7 @@
+{
+  "name": "agent-firewall",
+  "version": "0.1.0",
+  "description": "Stops Claude from acting on instructions hidden in web pages, files and tool output: checks every tool call before it runs and inspects everything that comes back.",
+  "author": { "name": "Marija Maneva" },
+  "keywords": ["security", "prompt-injection", "hooks"]
+}

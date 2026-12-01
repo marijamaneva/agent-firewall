@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Firewall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><span>Agent Firewall</span></div>
+    <nav class="nav" aria-label="Views">
+      <a href="#sessions" data-view="sessions">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>Sessions</span>
+      </a>
+      <a href="#rules" data-view="rules">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Policy</span>
+      </a>
+    </nav>
+    <div class="side-foot">
+      <div class="conn" id="status" data-state="connecting"><span class="dot" aria-hidden="true"></span><span id="status-text">Connecting</span></div>
+      <div class="side-row"><span>Policy</span><span class="badge" id="mode-badge">—</span></div>
+      <div class="side-path" id="side-path"></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="title-block">
+        <h1 id="page-title">Sessions</h1>
+        <p id="page-sub">Every tool call Claude Code made, and what the firewall decided</p>
+      </div>
+      <div class="top-tools">
+        <label class="select" id="source-wrap" hidden><span class="sr-only">Log</span><select id="source"></select></label>
+        <span class="seg" role="group" aria-label="Time range" id="range">
+          <button type="button" data-range="day">24 hours</button>
+          <button type="button" data-range="week">7 days</button>
+          <button type="button" data-range="all">All time</button>
+        </span>
+        <button type="button" class="icon-btn" id="notify" aria-pressed="false" aria-label="Desktop notifications">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="banners" id="banners"></div>
+
+    <section class="view view-sessions" id="view-sessions" aria-label="Sessions">
+      <div class="kpis">
+        <div class="kpi">
+          <div class="kpi-label">Calls checked</div>
+          <div class="kpi-value" id="k-calls">—</div>
+          <div class="kpi-foot"><span class="kpi-delta" id="k-calls-d"></span><svg class="spark" id="k-calls-s" aria-hidden="true"></svg></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label"><span class="sw blocked"></span>Blocked</div>
+          <div class="kpi-value" id="k-blocked">—</div>
+          <div class="kpi-foot"><span class="kpi-delta" id="k-blocked-d"></span><svg class="spark" id="k-blocked-s" aria-hidden="true"></svg></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label"><span class="sw asked"></span>Asked a person</div>
+          <div class="kpi-value" id="k-asked">—</div>
+          <div class="kpi-foot"><span class="kpi-delta" id="k-asked-d"></span><svg class="spark" id="k-asked-s" aria-hidden="true"></svg></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label"><span class="sw flagged"></span>Inputs flagged</div>
+          <div class="kpi-value" id="k-flagged">—</div>
+          <div class="kpi-foot"><span class="kpi-delta" id="k-flagged-d"></span><svg class="spark" id="k-flagged-s" aria-hidden="true"></svg></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Check time, median</div>
+          <div class="kpi-value" id="k-ms">—</div>
+          <div class="kpi-foot"><span class="kpi-delta" id="k-ms-d"></span></div>
+        </div>
+      </div>
+
+      <div class="panes">
+        <section class="pane pane-sessions" aria-label="Sessions list">
+          <header class="pane-head">
+            <h2>Sessions <span class="count" id="sess-count">0</span></h2>
+          </header>
+          <div class="pane-body" id="sessions"></div>
+        </section>
+
+        <section class="pane pane-events" aria-label="Events">
+          <header class="pane-head">
+            <h2>Events <span class="sub" id="ev-sub"></span></h2>
+            <div class="pane-tools">
+              <button type="button" class="btn btn-sm" id="follow" hidden>Follow live</button>
+              <label class="search">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="search" id="ev-search" placeholder="Filter calls" aria-label="Filter calls" autocomplete="off">
+              </label>
+              <span class="seg seg-sm" role="group" aria-label="Which events" id="ev-filter">
+                <button type="button" data-ev="all">All</button>
+                <button type="button" data-ev="stops">Stepped in</button>
+              </span>
+            </div>
+          </header>
+          <div class="table-head" aria-hidden="true"><span>Time</span><span>Tool</span><span>Call</span><span>Outcome</span></div>
+          <div class="pane-body" id="events" tabindex="0" aria-label="Events, use the arrow keys to move"></div>
+        </section>
+
+        <section class="pane pane-inspector" aria-label="Decision">
+          <header class="pane-head">
+            <h2>Decision</h2>
+            <span class="hint" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> to move</span>
+          </header>
+          <div class="pane-body" id="detail"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="view page" id="view-rules" aria-label="Policy" hidden>
+      <div class="page-grid">
+        <div class="card">
+          <div class="card-head"><h2>Rules</h2><span class="muted" id="rt-range">Last 7 days</span></div>
+          <div class="tbl-wrap">
+            <table class="table">
+              <thead><tr><th>Rule</th><th>Fired</th><th>Mode</th></tr></thead>
+              <tbody id="rule-rows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2 id="pf-name">firewall.yaml</h2><span class="muted" id="pf-meta"></span></div>
+          <pre class="code" id="pf-text"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

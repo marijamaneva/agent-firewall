@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "AGENT_FIREWALL_HOME='__DEMO__/.firewall-state' '__ROOT__/hooks/run' UserPromptSubmit", "timeout": 10 }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "AGENT_FIREWALL_HOME='__DEMO__/.firewall-state' '__ROOT__/hooks/run' PreToolUse", "timeout": 10 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "AGENT_FIREWALL_HOME='__DEMO__/.firewall-state' '__ROOT__/hooks/run' PostToolUse", "timeout": 10 }] }
+    ]
+  }
+}

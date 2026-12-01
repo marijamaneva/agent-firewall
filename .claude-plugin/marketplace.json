@@ -1,0 +1,11 @@
+{
+  "name": "agent-firewall-dev",
+  "owner": { "name": "Marija Maneva" },
+  "plugins": [
+    {
+      "name": "agent-firewall",
+      "source": "./",
+      "description": "Stops Claude from acting on instructions hidden in web pages, files and tool output."
+    }
+  ]
+}

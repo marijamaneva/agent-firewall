@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+bench/report.json
+
+# Real environment files never belong in the repo. demo/template/project/.env is fake demo data.
+/.env
+.env.local
+.DS_Store

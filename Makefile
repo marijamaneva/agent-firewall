@@ -1,0 +1,34 @@
+.PHONY: install test bench dashboard
+
+install:
+	python3 -m venv .venv
+	.venv/bin/pip install -q -U pip
+	.venv/bin/pip install -q -e '.[dev]'
+
+test:
+	.venv/bin/pytest -q
+
+bench:
+	.venv/bin/agent-firewall bench
+
+# A live page of the firewall's decisions, at http://127.0.0.1:8787
+dashboard:
+	.venv/bin/agent-firewall dashboard
+
+# A throwaway project with the firewall switched on, next to this repo. Open DEMO/project in Claude Code.
+DEMO ?= $(abspath $(CURDIR)/../agent-firewall-demo)
+
+.PHONY: demo demo-log demo-dashboard
+demo:
+	@rm -rf "$(DEMO)" && mkdir -p "$(DEMO)"
+	@cp -R demo/template/. "$(DEMO)/"
+	@mkdir -p "$(DEMO)/project/.claude" "$(DEMO)/.firewall-state"
+	@sed -e "s|__ROOT__|$(CURDIR)|g" -e "s|__DEMO__|$(DEMO)|g" demo/settings.template.json > "$(DEMO)/project/.claude/settings.json"
+	@echo "Demo ready. Open this folder in Claude Code: $(DEMO)/project"
+
+demo-log:
+	@AGENT_FIREWALL_HOME="$(DEMO)/.firewall-state" .venv/bin/agent-firewall log
+
+# The dashboard, watching both your own sessions and the demo's.
+demo-dashboard:
+	.venv/bin/agent-firewall dashboard --home "main=$(HOME)/.agent-firewall" --home "demo=$(DEMO)/.firewall-state"

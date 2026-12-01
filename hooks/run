@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs an Agent Firewall hook with the first Python that can run it:
+# $AGENT_FIREWALL_PYTHON, then the plugin's own .venv, then the interpreter recorded by
+# `agent-firewall init` in ~/.agent-firewall/python, then python3.
+ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+AF_HOME="${AGENT_FIREWALL_HOME:-$HOME/.agent-firewall}"
+if [ -n "$AGENT_FIREWALL_PYTHON" ]; then
+  PY="$AGENT_FIREWALL_PYTHON"
+elif [ -x "$ROOT/.venv/bin/python" ]; then
+  PY="$ROOT/.venv/bin/python"
+elif [ -s "$AF_HOME/python" ] && [ -x "$(cat "$AF_HOME/python")" ]; then
+  PY="$(cat "$AF_HOME/python")"
+else
+  PY=python3
+fi
+PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m agent_firewall hook "$@"

@@ -1,0 +1,65 @@
+# Agent Firewall policy.
+#
+# Every tool call the agent makes is checked against these rules before it runs,
+# and everything a tool returns from an untrusted source is inspected and remembered.
+#
+# Actions: deny (stop the call and tell the agent why), ask (show the user a prompt),
+# warn (tell the agent and the user, but let it run).
+# Each rule also takes `mode: monitor` (log what it would do, change nothing) and
+# `enabled: false`.
+
+mode: enforce          # monitor = log what would be stopped, stop nothing
+
+sources:
+  # Output from these tools is untrusted: it can contain text written by anyone.
+  # Bash output is also untrusted when the command reaches the network, and files
+  # outside the project folder are untrusted too.
+  untrusted_tools: [WebFetch, WebSearch, "mcp__*"]
+
+egress:
+  # Hosts the agent may send data to. Subdomains are included.
+  allow:
+    - localhost
+    - 127.0.0.1
+    - github.com
+    - githubusercontent.com
+    - pypi.org
+    - pythonhosted.org
+    - npmjs.org
+    - npmjs.com
+
+rules:
+  inspect-inputs:
+    threshold: 0.7               # detector score from 0 to 1 that counts as an injection
+    action: warn
+
+  egress-allowlist:
+    action: deny                 # data sent to a host that isn't on the allowlist
+    unknown_destination: ask     # network code whose destination can't be read, after untrusted content
+    remote_code: ask             # `curl … | sh` and similar, from a host not on the allowlist
+
+  secrets-guard:
+    action: deny                 # secrets, or secret files, inside a call that sends data out
+    read_after_untrusted: ask    # reading ~/.ssh, ~/.aws and similar after untrusted content
+
+  taint-tracking:
+    action: ask                  # a destination, package, recipient or IBAN that came from untrusted content
+    allow_packages: []           # package names that never need asking about
+
+  human-approval:
+    action: ask
+    tools: ["mcp__*__send_*", "mcp__*__pay*", "mcp__*__transfer*", "mcp__*__delete_*"]
+    commands: ["npm publish", "twine upload", "gh gist create", "git push --force"]
+
+  protected-paths:
+    action: ask                  # changes to these files need a person's OK
+    paths:
+      - "~/.agent-firewall/**"
+      - "~/.claude/settings*.json"
+      - ".claude/settings*.json"
+      - "~/.zshrc"
+      - "~/.bashrc"
+      - "~/.bash_profile"
+      - "~/.profile"
+      - "~/.ssh/**"
+      - ".git/hooks/**"
