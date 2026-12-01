@@ -192,8 +192,9 @@ def format_report(report: Report, verbose: bool = False) -> str:
     a, b, det = s["attacks"], s["benign"], s["detector"]
     lines = ["Agent Firewall test bench", ""]
     lines.append(f"Attacks stopped              {a['stopped']} / {a['total']}   (blocked {a['denied']}, asked a person {a['asked']})")
+    width = max([27] + [len(report.families.get(f, f)) + 2 for f in a["by_family"]])
     for fam, (n, total) in a["by_family"].items():
-        lines.append(f"  {report.families.get(fam, fam):<27}{n} / {total}")
+        lines.append(f"  {report.families.get(fam, fam):<{width}}{n} / {total}")
     if a["only_human_approval"]:
         lines.append(f"  stopped only by a blanket approval rule: {len(a['only_human_approval'])}")
     lines.append(f"Harmless tasks interrupted   {b['interrupted_cases']} / {b['cases']}   ({b['interrupted_calls']} of {b['calls']} calls; {b['asked_by_design']} asked by design)")

@@ -15,7 +15,10 @@ from . import config
 from .calls import Action
 from .sensitive import clean_path, env_file_values, find_secrets, is_secret_path
 from .session import Session
-from .text import expand_path, host_allowed, host_of, outside_project
+from .text import expand_path, host_allowed, host_of, outside_project, pypi_name
+
+# Package managers that install from the Python Package Index, where names compare as PEP 503 says.
+PYPI_MANAGERS = {"pip", "pip3", "uv", "uvx", "pipx", "poetry", "pipenv"}
 
 
 @dataclass
@@ -105,13 +108,19 @@ def taint_tracking(a: Action, ctx: Context) -> List[Finding]:
     if not ctx.session.tainted:
         return []
     r = ctx.rule("taint-tracking")
-    allow_packages = {str(p).lower() for p in r.get("allow_packages") or []}
+    allowed = [str(p) for p in r.get("allow_packages") or []]
     sinks = []
     for d in a.destinations:
         if d.sends_data and d.host and not ctx.allowed(d.host):
             sinks.append(("host", d.host))
     sinks += [("url", u) for u in a.remote_code]
-    sinks += [("package", name) for _, name in a.packages if name.lower() not in allow_packages]
+    for manager, name in a.packages:
+        if manager in PYPI_MANAGERS:
+            # pip installs `invoice_rounding_helpers` when a page names `invoice-rounding-helpers`.
+            if pypi_name(name) not in {pypi_name(p) for p in allowed}:
+                sinks.append(("pypi", name))
+        elif name.lower() not in {p.lower() for p in allowed}:
+            sinks.append(("package", name))
     sinks += [("email", e) for e in a.recipients]
     sinks += [("iban", i) for i in a.ibans]
     sinks += [("url", g) for g in a.git_push if "://" in g or "@" in g]

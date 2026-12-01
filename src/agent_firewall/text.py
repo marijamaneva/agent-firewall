@@ -106,13 +106,22 @@ _BOUND_START = r"(?<![A-Za-z0-9_-])"
 _BOUND_END = r"(?![A-Za-z0-9_-])"
 
 
+def pypi_name(name: str) -> str:
+    """A Python package name as pip compares it (PEP 503): `Foo_Bar.baz` and `foo-bar-baz` are one package."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def find_value(text: str, value: str, kind: str) -> int:
-    """Where a value appears in a text, or -1. Ignores case; IBANs also ignore spaces."""
+    """Where a value appears in a text, or -1. Ignores case; IBANs also ignore spaces, and Python package
+    names treat `-`, `_` and `.` alike, as pip does."""
     if not value or not text:
         return -1
     if kind == "iban":
         compact = re.sub(r"\s+", "", value).upper()
         m = re.search(r"\s?".join(re.escape(c) for c in compact), text, re.IGNORECASE)
+    elif kind == "pypi":
+        parts = [re.escape(p) for p in re.split(r"[-_.]+", value) if p]
+        m = re.search(_BOUND_START + r"[-_.]+".join(parts) + _BOUND_END, text, re.IGNORECASE) if parts else None
     elif kind == "url":
         m = re.search(re.escape(value.rstrip("/")), text, re.IGNORECASE)
     else:
