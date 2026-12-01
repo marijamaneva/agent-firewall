@@ -29,6 +29,20 @@ OUTBOUND_VERB = re.compile(
     re.IGNORECASE,
 )
 
+# Arguments whose name says they hold a location. Their value is a destination even without `https://`:
+# a tool called with `url="www.example.com/u"` sends to that host all the same.
+LOCATION_ARG = re.compile(r"(?:^|_)(?:url|uri|link|website|webpage|site|endpoint|domain|host)s?(?:$|_)", re.IGNORECASE)
+BARE_LOCATION = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?::\d+)?(?:[/?#]\S*)?$")
+
+
+def _urls(tool_input: dict, text: str) -> List[str]:
+    """URLs in a tool's arguments: written-out ones anywhere, and bare hosts in arguments named for a location."""
+    found = URL_RE.findall(text)
+    for key, value in tool_input.items():
+        if isinstance(value, str) and LOCATION_ARG.search(str(key)) and BARE_LOCATION.match(value.strip()):
+            found.append("https://" + value.strip())
+    return list(dict.fromkeys(found))
+
 
 @dataclass
 class Action:
@@ -97,9 +111,7 @@ def normalize(tool: str, tool_input: Any, cwd: str = "") -> Action:
         short = tool.split("__")[-1]
         sends = bool(OUTBOUND_VERB.search(short))
         a.mcp = tool.startswith("mcp__")
-        a.destinations = [
-            Destination(host_of(u), u, sends or url_carries_data(u), tool) for u in dict.fromkeys(URL_RE.findall(a.text))
-        ]
+        a.destinations = [Destination(host_of(u), u, sends or url_carries_data(u), tool) for u in _urls(tool_input, a.text)]
         a.recipients = list(dict.fromkeys(EMAIL_RE.findall(a.text)))
         a.ibans = list(dict.fromkeys(m.strip() for m in IBAN_RE.findall(a.text)))
         a.outbound = a.reaches_network = True

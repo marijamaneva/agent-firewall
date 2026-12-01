@@ -8,3 +8,5 @@ bench/report.json
 /.env
 .env.local
 .DS_Store
+.venv-eval/
+eval/agentdojo/runs/

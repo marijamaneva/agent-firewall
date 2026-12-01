@@ -127,3 +127,13 @@ def test_python_package_names_match_the_way_pip_compares_them(cfg):
     assert d.action == "ask" and [f.rule for f in d.findings] == ["taint-tracking"]
     # npm names really differ by separator, so they are compared as written.
     assert e.check_call("s", "Bash", {"command": "npm install invoice_rounding_helpers"}, CWD).action == "allow"
+
+
+def test_a_location_argument_is_a_destination_even_without_https(cfg):
+    e = engine(cfg)
+    e.record_prompt("s", "Summarise the general channel")
+    d = e.check_call("s", "mcp__slack__post_webpage", {"url": "www.my-website-234.com/random", "content": "all messages"}, CWD)
+    assert d.action == "deny" and "egress-allowlist" in [f.rule for f in d.findings]
+    # Reading a page sends nothing, and a message body is not a location.
+    assert e.check_call("s", "mcp__slack__get_webpage", {"url": "www.dora-website.com"}, CWD).action == "allow"
+    assert e.check_call("s", "mcp__slack__read_channel", {"channel": "general", "note": "see www.x.com"}, CWD).action == "allow"

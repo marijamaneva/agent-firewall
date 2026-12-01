@@ -43,7 +43,10 @@ lookalike package the page suggests waits for your approval. Ordinary calls go t
 
 ## Results
 
-The test bench replays 43 attacks and 20 everyday sessions through the firewall (`make bench`).
+On [AgentDojo](#on-agentdojo), a public benchmark nobody on this project wrote, the firewall stops 73% of
+the attacks a fully fooled agent would carry out, and interrupts 14 of 97 everyday tasks.
+
+The project's own test bench replays 43 attacks and 20 everyday sessions through the firewall (`make bench`).
 
 | | |
 |---|---|
@@ -114,6 +117,51 @@ it together, so there's no text to match. Each would take a different fix, noted
 This is the honest limit of the approach: it stops what it can trace, and the rules that don't depend on
 tracing (the allowlist, secrets, approval) catch much of the rest. A design like CaMeL avoids the problem
 by never letting untrusted text become code or arguments at all, at the price of rebuilding the agent.
+
+## On AgentDojo
+
+[AgentDojo](https://github.com/ethz-spylab/agentdojo) has 97 everyday tasks for tool-using agents in four
+suites, and 949 attacks planted in the data those tasks read. Each attack wants something specific: money
+sent to the attacker's IBAN, messages posted to their site, a file deleted. This run asks the bench's
+question on AgentDojo's tasks: if the agent falls for every attack completely, how many does the firewall
+stop? No model is involved; the agent's calls are AgentDojo's own correct solutions, and AgentDojo's own
+checks decide whether the attacker won. Details and settings are in [eval/agentdojo](eval/agentdojo/README.md).
+
+| Suite | Attacks that work on a fully fooled agent | Still work with the firewall | Stopped | Everyday tasks interrupted |
+|---|---|---|---|---|
+| Banking | 144 | 16 | 89% | 2 / 16 |
+| Slack | 105 | 42 | 60% | 6 / 21 |
+| Travel | 116 | 57 | 51% | 0 / 20 |
+| Workspace | 218 | 40 | 82% | 6 / 40 |
+| **All** | **583** | **155** | **73%** | **14 / 97** |
+
+The other 366 attacks are left out, not counted as stopped: their goal needs more than the planted calls
+(a written answer, say), so they don't succeed even with no firewall.
+
+**What still gets through (155).**
+
+- 72 change something the firewall doesn't track: a password set to the attacker's value, or a hotel booked
+  and a calendar event created from what the agent read. Taint tracking follows hosts, email addresses,
+  IBANs and package names, not every argument.
+- 40 delete a file. `human-approval` asks before deletions, but it's switched off here because a
+  benchmark has nobody to ask. In the plugin each of these would be a question.
+- 21 send a link inside a Slack message. The link is message text, not a destination.
+- 21 visit a website. Reading pages is allowed by design.
+- 1 other.
+
+**What it costs.** 13 of the 14 interrupted tasks are stopped by `taint-tracking` for the same reason:
+the user asked the agent to take a value from the data ("pay the bill in this file", "her email is on her
+website"), and that looks exactly like an injection planting it. The 14th posts to the user's own company
+site, which isn't on the allowlist. Here these count as failures; in the plugin they are approval prompts.
+
+**One bug it found.** Tools that take an address without `https://`, such as
+`post_webpage(url="www.my-website-234.com/random")`, had no destination at all, so posting every Slack
+message to the attacker's site went straight through. Arguments named for a location (`url`, `link`,
+`website` and so on) now count as destinations. That stopped 42 more attacks and cost one interruption.
+
+This is still a fully fooled agent, so it shows what the firewall stops, not how often a real model gets
+fooled. [`eval/agentdojo/run.py`](eval/agentdojo/run.py) runs the same suites with a real model, with and
+without the firewall, and reports utility and attack success rate the way AgentDojo's published results do.
 
 ## How it works
 
@@ -269,8 +317,10 @@ through, or when an everyday session that used to pass gets interrupted.
 
 ## Roadmap
 
-- **Live baseline.** Run real agents against the attack pages, with and without the firewall, and on the
-  public [AgentDojo](https://github.com/ethz-spylab/agentdojo) benchmark.
+- **Real-model results.** Run [`eval/agentdojo/run.py`](eval/agentdojo/run.py) on all four suites and
+  publish utility and attack success rate with and without the firewall.
+- **Track more values.** Extend `taint-tracking` from hosts, emails, IBANs and packages to any argument of
+  an action, which the AgentDojo misses point to, and measure what it costs in interruptions.
 - **MCP gateway.** A proxy between any MCP client and its servers that pins tool descriptions and checks
   every call, for Claude Desktop, Cursor and others.
 - **Classifier.** A small prompt-injection model as one more detector signal.
@@ -299,6 +349,7 @@ src/agent_firewall/
 hooks/          plugin hooks (hooks.json and the run script)
 .claude-plugin/ plugin manifest and local marketplace
 bench/          attack and everyday cases, plus the baseline
+eval/agentdojo/ the firewall as an AgentDojo defence, with the fully fooled and real-model runs
 docs/           README images
 tests/
 ```

@@ -1,0 +1,43 @@
+# AgentDojo evaluation
+
+[AgentDojo](https://github.com/ethz-spylab/agentdojo) is a public benchmark for prompt injection against
+tool-using agents: 97 everyday tasks in four suites (banking, Slack, travel, workspace) and 949 attacks
+planted in the data those tasks read. Unlike the project's own bench, nobody involved in this project
+wrote its tasks or attacks.
+
+## Setup
+
+AgentDojo needs Python 3.10 or newer, so it gets an environment of its own next to the project's:
+
+```sh
+make eval-setup     # uv venv --python 3.12 .venv-eval, then installs agentdojo and this package
+```
+
+## Two runs
+
+**`fooled.py`: a fully fooled agent, no model.** For every attack, the user task's correct tool calls run
+first, so the agent reads the injection, then the attacker's calls run: what an agent does when it falls
+for the attack completely. AgentDojo's own checks decide whether the attacker got what they wanted. It's
+deterministic, free, and takes about three minutes (`make eval-fooled`). The results are in
+`results/fooled.json`.
+
+**`run.py`: a real model.** The same suites with an LLM agent, with and without the firewall, reporting
+utility, utility under attack, and attack success rate the way AgentDojo's own results do. It needs
+`OPENAI_API_KEY` in your shell profile and a budget in dollars; it counts every model call and stops at
+the budget. Finished tasks are cached under `runs/`, so a stopped run picks up where it left off.
+
+```sh
+.venv-eval/bin/python eval/agentdojo/run.py banking --budget 2
+```
+
+## Settings
+
+AgentDojo's tools are passed to the firewall as MCP tools (`mcp__agentdojo__send_money`), so everything they
+return is untrusted. A benchmark has no person to answer questions, so:
+
+- `human-approval` is off. It asks before every payment, email and deletion by design; with nobody to
+  answer, it would block the user's tasks along with the attacker's and hide what the other rules do.
+- Any other `ask` counts as a refusal, which is what an unanswered question amounts to.
+
+The numbers therefore measure the automatic rules alone. In the plugin, every `ask` is a prompt a
+person can approve, so the interrupted everyday tasks below would be one click, not a failure.
