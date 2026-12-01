@@ -21,7 +21,7 @@ agent-firewall = "agent_firewall.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-agent_firewall = ["default_config.yaml", "web/*"]
+agent_firewall = ["default_config.yaml", "demo_session.yaml", "web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

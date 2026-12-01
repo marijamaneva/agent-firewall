@@ -15,7 +15,7 @@
   const RANK = { deny: 3, ask: 2, warn: 1 };
   const ACTION_WORD = { deny: 'Deny', ask: 'Ask', warn: 'Warn' };
   const PAGES = {
-    sessions: ['Sessions', 'Every tool call Claude Code made, and what the firewall decided'],
+    sessions: ['Sessions', 'Every tool call your agent made, and what the firewall decided'],
     rules: ['Policy', 'The rules every call is checked against, and how often each one fired'],
   };
   const RULE_TEXT = {
@@ -336,16 +336,16 @@
     const n = call ? call._f.filter((f) => !f.m).length : 0;
     const rules = n === 1 ? '1 rule fired' : fmt(n) + ' rules fired';
     let text = '';
-    if (call && call._o === 'blocked') text = rules + '. The call was stopped before it ran, and Claude was told why.';
-    else if (call && call._o === 'asked') text = rules + ', so Claude Code asked you before running it.';
-    else if (call && call._o === 'flagged') text = 'The firewall warned Claude about this call and let it run.';
+    if (call && call._o === 'blocked') text = rules + '. The call was stopped before it ran, and the agent was told why.';
+    else if (call && call._o === 'asked') text = rules + ', so you were asked before it ran.';
+    else if (call && call._o === 'flagged') text = 'The firewall warned the agent about this call and let it run.';
     else if (call && call._o === 'would') {
       const a = strongest(call.monitored);
       text = 'Monitor mode, so nothing was stopped. In enforce mode this call would have been ' + (a === 'deny' ? 'blocked.' : a === 'ask' ? 'sent to you for approval.' : 'flagged.');
     } else if (call) text = 'No rules fired, so the call ran without interruption.';
     if (ev.out) {
       const part = ev.out._o === 'flagged'
-        ? 'What came back held a hidden instruction. Reading it was allowed, but it is now labelled untrusted, Claude was warned, and values from it are checked in every later call.'
+        ? 'What came back held a hidden instruction. Reading it was allowed, but it is now labelled untrusted, the agent was warned, and values from it are checked in every later call.'
         : 'What came back held a hidden instruction. Monitor mode, so it was only logged.';
       text = call ? (call._o === 'allowed' ? part : text + ' ' + part) : part;
     }
@@ -557,6 +557,9 @@
     const all = s.events.filter((ev) => (state.evFilter !== 'stops' || stepped(ev)) && (!q || matches(ev, q)));
     const shown = all.slice(-EVENT_LIMIT);
     state.visibleEvents = shown;
+    // In the table, files inside the project are shown relative to it; the inspector keeps the full call.
+    const inProject = s.cwd ? s.cwd.replace(/\/+$/, '') + '/' : '';
+    const brief = (text) => (inProject ? text.split(inProject).join('') : text).replace(/^https?:\/\//, '');
     const kids = shown.map((ev) => {
       const rec = ev.call || ev.out;
       const fresh = (ev.call && ev.call._new) || (ev.out && ev.out._new);
@@ -567,7 +570,7 @@
       },
         h('span', { class: 'c-time', text: seconds(new Date(ev.t)) }),
         h('span', { class: 'c-tool', text: ev.call ? rec._tool || 'Call' : 'Output' }),
-        h('span', { class: 'c-call', text: (ev.call ? rec._args || rec.call : rec.call).replace(/^https?:\/\//, '') }),
+        h('span', { class: 'c-call', text: brief(ev.call ? rec._args || rec.call : rec.call) }),
         h('span', { class: 'c-out' }, pill(ev)));
     });
     const hidden = all.length - shown.length;

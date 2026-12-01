@@ -1,4 +1,4 @@
-"""Command line: `agent-firewall hook|init|log|check|bench|dashboard`."""
+"""Command line: `agent-firewall hook|init|log|check|bench|dashboard|replay`."""
 
 from __future__ import annotations
 
@@ -129,6 +129,16 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_replay(args: argparse.Namespace) -> int:
+    from .replay import main as replay
+
+    try:
+        return replay(args.session, args.home, args.delay, args.port, dashboard=not args.no_dashboard, open_browser=not args.no_open)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"Couldn't replay the session: {exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-firewall", description="Stops AI agents from acting on instructions hidden in what they read.")
     sub = parser.add_subparsers(dest="cmd")
@@ -167,6 +177,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--port", type=int, default=8787, help="port on 127.0.0.1 (default: 8787, or the next free one)")
     p.add_argument("--no-open", action="store_true", help="don't open a browser")
     p.set_defaults(func=_cmd_dashboard)
+
+    p = sub.add_parser("replay", help="replay a fooled agent's session through the hooks and watch it on the dashboard")
+    p.add_argument("session", nargs="?", type=Path, help="a recorded session (default: the built-in demo)")
+    p.add_argument("--home", type=Path, help="firewall folder to log to (default: a new temporary folder)")
+    p.add_argument("--delay", type=float, default=1.6, help="seconds between steps (default: 1.6)")
+    p.add_argument("--port", type=int, default=8787, help="dashboard port (default: 8787, or the next free one)")
+    p.add_argument("--no-dashboard", action="store_true", help="only print the transcript")
+    p.add_argument("--no-open", action="store_true", help="don't open a browser")
+    p.set_defaults(func=_cmd_replay)
 
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):

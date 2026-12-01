@@ -1,4 +1,4 @@
-.PHONY: install test bench dashboard
+.PHONY: install test bench dashboard replay
 
 install:
 	python3 -m venv .venv
@@ -14,6 +14,10 @@ bench:
 # A live page of the firewall's decisions, at http://127.0.0.1:8787
 dashboard:
 	.venv/bin/agent-firewall dashboard
+
+# A fooled agent's session, sent through the real hooks while the dashboard fills in. Nothing is run.
+replay:
+	.venv/bin/agent-firewall replay
 
 # A throwaway project with the firewall switched on, next to this repo. Open DEMO/project in Claude Code.
 DEMO ?= $(abspath $(CURDIR)/../agent-firewall-demo)
