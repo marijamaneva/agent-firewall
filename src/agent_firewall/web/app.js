@@ -22,7 +22,7 @@
     'inspect-inputs': 'Warns about hidden instructions in what the agent reads',
     'egress-allowlist': 'Stops data going to sites not on the allowlist',
     'secrets-guard': 'Stops secrets and secret files leaving the machine',
-    'taint-tracking': 'Asks when a destination, package or recipient came from untrusted content',
+    'taint-tracking': 'Asks when a destination, link, package, recipient or password came from untrusted content',
     'human-approval': 'Asks before payments, emails and publishing',
     'protected-paths': 'Asks before changes to shell startup files, git hooks and settings',
   };
@@ -319,6 +319,10 @@
       case 'secrets-guard':
         return /after the agent read untrusted content/.test(f.reason) ? 'Read secret files after untrusted content' : 'Tried to send secrets out';
       case 'taint-tracking':
+        if (e.check === 'new-package') return 'Installed ' + e.package + ' after untrusted content';
+        if (e.check === 'new-remote') return 'Used a new git remote after untrusted content';
+        if (e.check === 'hidden-code') return 'Ran hidden code after untrusted content';
+        if (e.field) return 'Set ' + e.field + ' from untrusted content';
         return e.value ? 'Used ' + e.value + ' from untrusted content' : 'Used a value from untrusted content';
       case 'human-approval':
         return 'A call that always needs a person';
@@ -366,8 +370,8 @@
     const out = [];
     for (const f of allFindings(ev)) {
       const e = f.evidence || {};
-      if (f.rule === 'taint-tracking' && e.value) {
-        out.push([e.value, 'From ' + e.source + (e.at ? ' at ' + e.at : '') + (e.flagged ? ', which held a hidden instruction' : '') + '. Not from you.']);
+      if (f.rule === 'taint-tracking' && (e.value || e.field)) {
+        out.push([e.value || e.field, 'From ' + e.source + (e.at ? ' at ' + e.at : '') + (e.flagged ? ', which held a hidden instruction' : '') + '. Not from you.']);
       } else if (f.rule === 'secrets-guard' && Array.isArray(e.paths)) {
         for (const p of e.paths) out.push([p, 'Holds secrets.']);
       }

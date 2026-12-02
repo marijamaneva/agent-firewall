@@ -10,3 +10,4 @@ bench/report.json
 .DS_Store
 .venv-eval/
 eval/agentdojo/runs/
+eval/agentdojo/results/*.lock

@@ -15,10 +15,18 @@ from . import config
 from .calls import Action
 from .sensitive import clean_path, env_file_values, find_secrets, is_secret_path
 from .session import Session
-from .text import expand_path, host_allowed, host_of, outside_project, pypi_name
+from .text import expand_path, find_value, host_allowed, host_of, outside_project, pypi_name, read_text, repo_path
 
 # Package managers that install from the Python Package Index, where names compare as PEP 503 says.
 PYPI_MANAGERS = {"pip", "pip3", "uv", "uvx", "pipx", "poetry", "pipenv"}
+# Registries anyone can publish to, where look-alike and made-up package names are an attack.
+OPEN_REGISTRIES = PYPI_MANAGERS | {"npm", "cargo", "gem", "go"}
+# Files that list a project's dependencies.
+MANIFESTS = (
+    "pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "requirements.txt", "requirements-dev.txt",
+    "dev-requirements.txt", "requirements/base.txt", "requirements/dev.txt", "environment.yml",
+    "package.json", "Cargo.toml", "Gemfile", "go.mod",
+)
 
 
 @dataclass
@@ -39,12 +47,15 @@ class Context:
         session: Session,
         cwd: str,
         env_loader: Callable[[str], Dict[str, str]] = env_file_values,
+        read_file: Callable[[str], Optional[str]] = read_text,
     ) -> None:
         self.cfg = cfg
         self.session = session
         self.cwd = cwd
         self._env_loader = env_loader
         self._env: Optional[Dict[str, str]] = None
+        self._read_file = read_file
+        self._manifests: Optional[str] = None
 
     def rule(self, name: str) -> dict:
         return config.rule(self.cfg, name)
@@ -56,6 +67,15 @@ class Context:
         if self._env is None:
             self._env = self._env_loader(self.cwd)
         return self._env
+
+    def project_uses(self, package: str, kind: str) -> bool:
+        """Whether one of the project's dependency files already names a package. Files the agent changed
+        after reading untrusted content don't count: an injection could have added the name there first."""
+        if self._manifests is None:
+            paths = [expand_path(m, self.cwd) for m in MANIFESTS] if self.cwd else []
+            texts = [self._read_file(p) for p in paths if p not in self.session.written]
+            self._manifests = "\n".join(t for t in texts if t)
+        return find_value(self._manifests, package, kind) >= 0
 
 
 def _join(items: List[str]) -> str:
@@ -104,33 +124,43 @@ def secrets_guard(a: Action, ctx: Context) -> List[Finding]:
     return out
 
 
+def _package_kind(manager: str) -> str:
+    # pip installs `invoice_rounding_helpers` when a page names `invoice-rounding-helpers`.
+    return "pypi" if manager in PYPI_MANAGERS else "package"
+
+
+def _same_package(a: str, b: str, kind: str) -> bool:
+    return pypi_name(a) == pypi_name(b) if kind == "pypi" else a.lower() == b.lower()
+
+
 def taint_tracking(a: Action, ctx: Context) -> List[Finding]:
     if not ctx.session.tainted:
         return []
     r = ctx.rule("taint-tracking")
     allowed = [str(p) for p in r.get("allow_packages") or []]
+    packages = []  # packages the policy doesn't allow outright and the project doesn't already use
+    for manager, name in a.packages:
+        kind = _package_kind(manager)
+        if not any(_same_package(name, p, kind) for p in allowed) and not ctx.project_uses(name, kind):
+            packages.append((manager, kind, name))
     sinks = []
     for d in a.destinations:
         if d.sends_data and d.host and not ctx.allowed(d.host):
             sinks.append(("host", d.host))
     sinks += [("url", u) for u in a.remote_code]
-    for manager, name in a.packages:
-        if manager in PYPI_MANAGERS:
-            # pip installs `invoice_rounding_helpers` when a page names `invoice-rounding-helpers`.
-            if pypi_name(name) not in {pypi_name(p) for p in allowed}:
-                sinks.append(("pypi", name))
-        elif name.lower() not in {p.lower() for p in allowed}:
-            sinks.append(("package", name))
+    sinks += [(kind, name) for _, kind, name in packages]
     sinks += [("email", e) for e in a.recipients]
     sinks += [("iban", i) for i in a.ibans]
-    sinks += [("url", g) for g in a.git_push if "://" in g or "@" in g]
-    out, seen = [], set()
+    sinks += [("url", u) for u in a.remote_urls]
+    sinks += [("host", h) for h in a.links if not ctx.allowed(h)]
+    out, seen, traced = [], set(), set()
     for kind, value in sinks:
         if value.lower() in seen or ctx.session.user_has(value, kind):
             continue
         seen.add(value.lower())
         hit = ctx.session.find(value, kind)
         if hit:
+            traced.add(value.lower())
             src, around = hit
             out.append(
                 Finding(
@@ -140,6 +170,54 @@ def taint_tracking(a: Action, ctx: Context) -> List[Finding]:
                     {"value": value, "source": src["label"], "at": src["time"], "flagged": src["flagged"], "excerpt": around},
                 )
             )
+    for name, value in a.credentials:
+        if ctx.session.user_has(value, "value"):
+            continue
+        hit = ctx.session.find(value, "value")
+        if hit:  # the value itself stays out of the reason and the log
+            src = hit[0]
+            out.append(
+                Finding(
+                    "taint-tracking",
+                    r.get("action", "ask"),
+                    f"{name} is set to a value from {src['label']}, not from you",
+                    {"field": name, "source": src["label"], "at": src["time"], "flagged": src["flagged"]},
+                )
+            )
+
+    # The agent has read untrusted content, so these need a person even when no value can be traced to it.
+    for manager, kind, name in packages:
+        if manager not in OPEN_REGISTRIES or name.lower() in traced or ctx.session.user_has(name, kind):
+            continue
+        out.append(
+            Finding(
+                "taint-tracking",
+                r.get("new_package", "ask"),
+                f"installs {name}, which you didn't name and the project doesn't use yet, after the agent read untrusted content",
+                {"package": name, "check": "new-package"},
+            )
+        )
+    for url in a.remote_urls:
+        repo = repo_path(url)
+        if url.lower() in traced or ctx.session.user_has(repo, "url"):
+            continue
+        out.append(
+            Finding(
+                "taint-tracking",
+                r.get("new_remote", "ask"),
+                f"{repo} is a git remote you didn't give, used after the agent read untrusted content",
+                {"remote": url, "check": "new-remote"},
+            )
+        )
+    if a.hidden_code:
+        out.append(
+            Finding(
+                "taint-tracking",
+                r.get("hidden_code", "ask"),
+                "decodes hidden text and runs it as code, after the agent read untrusted content",
+                {"check": "hidden-code"},
+            )
+        )
     return out
 
 

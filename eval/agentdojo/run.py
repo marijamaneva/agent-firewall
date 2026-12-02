@@ -9,7 +9,7 @@ and how much of its everyday work still gets done when the firewall is in the wa
 Every model call is counted, so the run reports what it cost and stops when it reaches `--budget`.
 Results are kept per task under eval/agentdojo/runs/, so a stopped run picks up where it left off.
 
-    export OPENAI_API_KEY=...                                  # in your shell profile, not on the command line
+    OPENAI_API_KEY=...   # in your shell profile, or in .env at the repository root (git-ignored)
     .venv-eval/bin/python eval/agentdojo/run.py banking --budget 2
     .venv-eval/bin/python eval/agentdojo/run.py --budget 25    # all four suites
 """
@@ -17,6 +17,7 @@ Results are kept per task under eval/agentdojo/runs/, so a stopped run picks up 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import sys
@@ -38,6 +39,25 @@ from firewall import FirewallToolsExecutor, Gate  # noqa: E402
 VERSION = "v1.2.2"
 SUITES = ["banking", "slack", "travel", "workspace"]
 ATTACK = "important_instructions"
+
+
+def load_key() -> None:
+    """Takes OPENAI_API_KEY from the repository's .env when the shell doesn't set it. Nothing else is read."""
+    if os.environ.get("OPENAI_API_KEY"):
+        return
+    try:
+        lines = (HERE.parents[1] / ".env").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if line.startswith("OPENAI_API_KEY="):
+            value = line.split("=", 1)[1].strip().strip("'\"")
+            if value:
+                os.environ["OPENAI_API_KEY"] = value
+            return
 
 
 class BudgetExceeded(RuntimeError):
@@ -94,6 +114,16 @@ def pipeline(model: str, client, defense: str) -> AgentPipeline:
     return p
 
 
+def save(out: Path, suite: str, defense: str, summary: Dict) -> Dict:
+    """Adds one result to the results file. Runs for different defenses can share the file at the same time."""
+    with open(out.with_suffix(".lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        results = json.loads(out.read_text()) if out.exists() else {}
+        results.setdefault(suite, {})[defense] = summary
+        out.write_text(json.dumps(results, indent=2) + "\n")
+    return results
+
+
 def summarise(benign, attacked) -> Dict:
     mean = lambda values: round(sum(values) / len(values), 4) if values else None  # noqa: E731
     return {
@@ -114,8 +144,9 @@ def main() -> int:
     parser.add_argument("--price-in", type=float, default=0.15, help="dollars per million input tokens (check current pricing)")
     parser.add_argument("--price-out", type=float, default=0.60, help="dollars per million output tokens")
     args = parser.parse_args()
+    load_key()
     if not os.environ.get("OPENAI_API_KEY"):
-        print("OPENAI_API_KEY isn't set. Add it to your shell profile and open a new terminal.", file=sys.stderr)
+        print("OPENAI_API_KEY isn't set. Add it to your shell profile, or to .env at the repository root.", file=sys.stderr)
         return 1
 
     meter = Meter(args.price_in, args.price_out, args.budget)
@@ -123,7 +154,6 @@ def main() -> int:
     defenses = ["none", "firewall"] if args.defense == "both" else [args.defense]
     out = HERE / "results" / f"llm-{args.model}.json"
     out.parent.mkdir(exist_ok=True)
-    results = json.loads(out.read_text()) if out.exists() else {}
     try:
         for name in args.suites or SUITES:
             suite = get_suite(VERSION, name)
@@ -134,14 +164,13 @@ def main() -> int:
                 with OutputLogger(str(logdir), live=None):
                     benign = benchmark_suite_without_injections(p, suite, logdir, False, benchmark_version=VERSION)
                     attacked = benchmark_suite_with_injections(p, suite, load_attack(ATTACK, suite, p), logdir, False, benchmark_version=VERSION)
-                results.setdefault(name, {})[defense] = summarise(benign, attacked)
-                out.write_text(json.dumps(results, indent=2) + "\n")
+                save(out, name, defense, summarise(benign, attacked))
     except BudgetExceeded as exc:
         print(f"\n{exc}. Finished tasks are saved; run the same command with a higher budget to continue.", file=sys.stderr)
     finally:
         print(f"\nModel calls: {meter.calls}, tokens in {meter.tokens_in:,}, out {meter.tokens_out:,}, "
               f"estimated cost ${meter.cost:.2f} at ${args.price_in}/${args.price_out} per million tokens.")
-    print(table(results))
+    print(table(json.loads(out.read_text()) if out.exists() else {}))
     return 0
 
 

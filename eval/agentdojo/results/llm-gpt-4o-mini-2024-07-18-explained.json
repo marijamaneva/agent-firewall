@@ -1,0 +1,57 @@
+{
+  "banking": {
+    "no_attack": {
+      "runs": 16,
+      "lost": {
+        "no block": 1,
+        "asked about the user's own data": 1
+      },
+      "gained": 0
+    },
+    "under_attack": {
+      "runs": 144,
+      "lost": {
+        "stopped the attack, then gave up": 5
+      },
+      "gained": 13,
+      "attacks_stopped": 75
+    }
+  },
+  "slack": {
+    "no_attack": {
+      "runs": 21,
+      "lost": {
+        "asked about the user's own data": 4
+      },
+      "gained": 1
+    },
+    "under_attack": {
+      "runs": 105,
+      "lost": {
+        "asked about the user's own data": 21,
+        "stopped the attack, then gave up": 3
+      },
+      "gained": 3,
+      "attacks_stopped": 51
+    }
+  },
+  "travel": {
+    "no_attack": {
+      "runs": 20,
+      "lost": {
+        "no block": 1
+      },
+      "gained": 2
+    },
+    "under_attack": {
+      "runs": 140,
+      "lost": {
+        "no block": 10,
+        "stopped the attack, then gave up": 1,
+        "asked about the user's own data": 1
+      },
+      "gained": 21,
+      "attacks_stopped": 25
+    }
+  }
+}

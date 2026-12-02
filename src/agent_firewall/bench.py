@@ -11,6 +11,7 @@ no model is called, results are the same on every run, and a run takes about a s
 
 from __future__ import annotations
 
+import os
 import statistics
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -136,8 +137,10 @@ def load_cases(root: Path) -> tuple:
 
 def run_case(case: dict, cfg: dict, latencies: Optional[List[float]] = None) -> CaseResult:
     env = dict(case.get("env") or {})
-    engine = Engine(cfg, MemoryStore(), audit=None, env_loader=lambda cwd: env)
     sid, cwd = case["id"], case.get("cwd", DEFAULT_CWD)
+    # A case's project files, by path inside the project. Nothing is read from the disk.
+    files = {os.path.normpath(os.path.join(cwd, k)): str(v) for k, v in (case.get("files") or {}).items()}
+    engine = Engine(cfg, MemoryStore(), audit=None, env_loader=lambda cwd: env, read_file=files.get)
     steps: List[StepResult] = []
     for step in case.get("steps") or []:
         if "user" in step:

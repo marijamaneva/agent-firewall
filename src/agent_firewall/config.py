@@ -19,7 +19,7 @@ ACTIONS = ("deny", "ask", "warn")
 MODES = ("enforce", "monitor")
 
 # Rule settings whose value is an action.
-ACTION_KEYS = ("action", "unknown_destination", "remote_code", "read_after_untrusted")
+ACTION_KEYS = ("action", "unknown_destination", "remote_code", "read_after_untrusted", "new_package", "new_remote", "hidden_code")
 
 
 class ConfigError(Exception):

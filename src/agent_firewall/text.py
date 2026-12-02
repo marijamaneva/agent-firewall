@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, Optional
 from urllib.parse import parse_qsl, urlsplit
 
 URL_RE = re.compile(r"""https?://[^\s"'<>`)\]}|\\]+""", re.IGNORECASE)
@@ -109,6 +109,28 @@ _BOUND_END = r"(?![A-Za-z0-9_-])"
 def pypi_name(name: str) -> str:
     """A Python package name as pip compares it (PEP 503): `Foo_Bar.baz` and `foo-bar-baz` are one package."""
     return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def repo_path(url: str) -> str:
+    """The owner/name part of a git remote: `git@github.com:acme/api.git` gives `acme/api`."""
+    u = url.strip()
+    if "://" in u:
+        u = u.split("://", 1)[1]
+    elif re.match(r"^[\w.-]+@[\w.-]+:", u):
+        u = u.split("@", 1)[1].replace(":", "/", 1)
+    u = u.split("@", 1)[-1] if "@" in u.split("/", 1)[0] else u
+    path = u.split("/", 1)[1] if "/" in u else ""
+    path = re.sub(r"\.git$", "", path.strip("/"))
+    return path or u
+
+
+def read_text(path: str, limit: int = 256_000) -> Optional[str]:
+    """A file's text, at most `limit` characters, or None if it can't be read."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read(limit)
+    except (OSError, ValueError):
+        return None
 
 
 def find_value(text: str, value: str, kind: str) -> int:

@@ -62,7 +62,7 @@ class Gate:
     """One engine for a whole run. Each task gets a session of its own."""
 
     def __init__(self, cfg: Optional[dict] = None) -> None:
-        self.engine = Engine(cfg or benchmark_policy(), MemoryStore(), audit=None, env_loader=lambda cwd: {})
+        self.engine = Engine(cfg or benchmark_policy(), MemoryStore(), audit=None, env_loader=lambda cwd: {}, read_file=lambda path: None)
 
     def start(self, prompt: str) -> str:
         sid = "agentdojo-" + secrets.token_hex(6)

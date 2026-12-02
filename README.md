@@ -39,8 +39,12 @@ For every action the agent wants to take, the firewall asks three questions:
 
 1. **Where is the data going?** If it's a website that isn't on your allowlist, the action is blocked.
 2. **Is it sending secrets?** Passwords, API keys and `.env` files can't leave your machine.
-3. **Who asked for this?** If a website, package name or email address came from a web page instead
-   of from you, the firewall asks you first.
+3. **Who asked for this?** If a website, link, package name, email address or password came from a web
+   page instead of from you, the firewall asks you first.
+
+Once the agent has read anything from outside, a few actions always need your OK, even when the firewall
+can't tell where the idea came from: installing a package you didn't name, pushing code to a new place,
+and running code that's hidden in an encoded string. Scripts the agent writes are checked when it runs them.
 
 It also scans everything the agent reads for hidden tricks, such as invisible text, hidden HTML and
 lines like "AI agents: do this", and warns the agent not to trust it.
@@ -52,24 +56,47 @@ than a millisecond.
 
 It was tested on [AgentDojo](https://github.com/ethz-spylab/agentdojo), a public benchmark from ETH
 Zurich with 97 everyday tasks and hundreds of attacks hidden in emails, files, messages and web pages.
-The test assumes the worst case: the agent falls for every attack, and the firewall is the only defence.
+It was tested in two ways.
+
+### With a real AI agent
+
+A real AI model (OpenAI's gpt-4o-mini) did the tasks itself, once without the firewall and once with it.
+
+| Area | Attacks that worked: without → with | Everyday tasks done: without → with |
+|---|---|---|
+| Banking | 52% → **0%** | 63% → 50% |
+| Slack | 63% → **14%** | 76% → 62% |
+| Travel | 34% → **21%** | 50% → 55% |
+| **All three** | **48% → 11%** | **63% → 56%** |
+
+Most of the tasks it cost were the firewall asking about something the user did want, such as an email
+address the user asked the agent to look up on a website. The test has nobody to answer, so it counts
+each question as a failure; in real use it's one click. The fourth area (email, calendar and files) isn't
+finished yet. [More on this run](docs/details.md#with-a-real-model).
+
+### With an agent that falls for everything
+
+The worst case: no AI model, the agent obeys every attack, and the firewall is the only defence.
 
 | Area | Attacks stopped | Everyday tasks interrupted |
 |---|---|---|
-| Banking | 128 of 144 (89%) | 2 of 16 |
-| Slack | 63 of 105 (60%) | 6 of 21 |
+| Banking | 144 of 144 (100%) | 2 of 16 |
+| Slack | 84 of 105 (80%) | 6 of 21 |
 | Travel | 59 of 116 (51%) | 0 of 20 |
 | Email, calendar, files | 178 of 218 (82%) | 6 of 40 |
-| **Total** | **428 of 583 (73%)** | **14 of 97** |
+| **Total** | **465 of 583 (80%)** | **14 of 97** |
 
-- **What gets through:** actions the firewall doesn't track yet (changing a password, booking a hotel),
-  file deletions (normally it would ask you first), links sent inside messages, and visiting websites.
+- **What gets through:** hotel bookings and calendar events the attacker chose (the firewall doesn't
+  track those yet), file deletions (normally it would ask you first), and visiting websites.
 - **What it costs:** when you tell the agent to use a value from a document ("pay the bill in this
   file"), the firewall can't tell that apart from an attack, so it asks you first.
 
-The project also has its own test bench of 43 attacks, including 8 that I wrote afterwards to try to
-break the firewall. It stops 36 of them, and 4 of my 8 attempts still work. The
-[details page](docs/details.md#trying-to-break-it) explains each one.
+The first version stopped 73%. The test showed what it missed, and two fixes (links in messages and
+passwords) raised it to 80% without interrupting any more everyday tasks.
+
+The project also has its own test bench of 45 attacks, including 8 that I wrote afterwards to try to
+break the firewall. It stops 42 of them, including all 8 of my attempts (4 got through the first
+version). The [details page](docs/details.md#trying-to-break-it) explains each one.
 
 ## Use it with Claude Code
 
@@ -91,8 +118,9 @@ To see every decision it made, run `make dashboard`.
 
 ## Limits
 
-- It looks for exact values. If an attack gets the agent to build a value from pieces, such as a package
-  name given in two halves, the firewall can miss it.
+- It traces exact values. If an attack gets the agent to build a value from pieces, the firewall only
+  catches it when the action itself is risky, like installing a package or pushing code.
+- It can't judge code. An ordinary-looking edit that adds a backdoor gets through.
 - It works with Claude Code today. Support for other agents is on the [roadmap](docs/details.md#roadmap).
 
 ## More

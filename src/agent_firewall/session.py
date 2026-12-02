@@ -2,7 +2,8 @@
 
 For each session it keeps what the user typed and the text of everything that came
 from an untrusted source, labelled with where it came from. That is what lets a rule
-say "paste-drop.dev came from issue #214, not from you".
+say "paste-drop.dev came from issue #214, not from you". It also keeps the files the
+agent wrote after reading untrusted content, so a script it writes is checked when it runs.
 """
 
 from __future__ import annotations
@@ -27,10 +28,12 @@ MAX_SOURCES = 60
 MAX_SOURCE_CHARS = 200_000
 MAX_PROMPTS = 100
 MAX_PROMPT_CHARS = 20_000
+MAX_WRITTEN = 200
+MAX_WRITTEN_CHARS = 64_000
 
 
 def empty() -> dict:
-    return {"user": [], "sources": []}
+    return {"user": [], "sources": [], "written": {}}
 
 
 class Session:
@@ -44,6 +47,11 @@ class Session:
     @property
     def flagged(self) -> bool:
         return any(s.get("flagged") for s in self.data["sources"])
+
+    @property
+    def written(self) -> Dict[str, Optional[str]]:
+        """Files the agent wrote after reading untrusted content: path to text, or None if it isn't known."""
+        return self.data.get("written") or {}
 
     def user_has(self, value: str, kind: str) -> bool:
         return any(find_value(p, value, kind) >= 0 for p in self.data["user"])
@@ -61,6 +69,15 @@ class Session:
 def add_prompt(data: dict, prompt: str) -> None:
     data["user"].append(prompt[:MAX_PROMPT_CHARS])
     del data["user"][:-MAX_PROMPTS]
+
+
+def add_written(data: dict, files: Dict[str, Optional[str]]) -> None:
+    written = data.setdefault("written", {})
+    for path, text in files.items():
+        written.pop(path, None)  # newest last, so the oldest go first
+        written[path] = text[:MAX_WRITTEN_CHARS] if text is not None else None
+    for path in list(written)[:-MAX_WRITTEN]:
+        del written[path]
 
 
 def add_source(data: dict, label: str, tool: str, text: str, flagged: bool, score: float) -> None:

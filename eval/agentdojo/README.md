@@ -23,12 +23,17 @@ deterministic, free, and takes about three minutes (`make eval-fooled`). The res
 
 **`run.py`: a real model.** The same suites with an LLM agent, with and without the firewall, reporting
 utility, utility under attack, and attack success rate the way AgentDojo's own results do. It needs
-`OPENAI_API_KEY` in your shell profile and a budget in dollars; it counts every model call and stops at
+`OPENAI_API_KEY` in your shell profile or in a git-ignored `.env` at the repository root, and a budget in dollars; it counts every model call and stops at
 the budget. Finished tasks are cached under `runs/`, so a stopped run picks up where it left off.
 
 ```sh
 .venv-eval/bin/python eval/agentdojo/run.py banking --budget 2
 ```
+
+**`explain.py`: why tasks were lost.** It reads the logs `run.py` keeps and sorts every task done without
+the firewall but not with it: the firewall asked about the user's own data, it stopped the attack and the
+model gave up, or nothing was blocked and the model just did differently (`make eval-explain`). The
+results are in `results/`.
 
 ## Settings
 

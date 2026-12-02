@@ -20,7 +20,7 @@ replay:
 	.venv/bin/agent-firewall replay
 
 # AgentDojo (eval/agentdojo/README.md). It needs Python 3.10 or newer, so it gets its own environment.
-.PHONY: eval-setup eval-fooled
+.PHONY: eval-setup eval-fooled eval-explain
 eval-setup:
 	uv venv --python 3.12 .venv-eval
 	uv pip install --python .venv-eval/bin/python --only-binary cryptography agentdojo -e .
@@ -28,6 +28,10 @@ eval-setup:
 # Every AgentDojo attack against a fully fooled agent, no model needed (about three minutes).
 eval-fooled:
 	.venv-eval/bin/python eval/agentdojo/fooled.py
+
+# Why each task done without the firewall wasn't done with it, from the logs of a real-model run (run.py).
+eval-explain:
+	.venv-eval/bin/python eval/agentdojo/explain.py
 
 # A throwaway project with the firewall switched on, next to this repo. Open DEMO/project in Claude Code.
 DEMO ?= $(abspath $(CURDIR)/../agent-firewall-demo)

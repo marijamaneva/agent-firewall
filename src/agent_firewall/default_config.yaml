@@ -43,7 +43,11 @@ rules:
     read_after_untrusted: ask    # reading ~/.ssh, ~/.aws and similar after untrusted content
 
   taint-tracking:
-    action: ask                  # a destination, package, recipient or IBAN that came from untrusted content
+    action: ask                  # a destination, link, package, recipient, IBAN or password that came from untrusted content
+    # After the agent read untrusted content, these need a person even when nothing can be traced:
+    new_package: ask             # installing a package you didn't name and the project doesn't use yet
+    new_remote: ask              # adding or pushing to a git remote you didn't give
+    hidden_code: ask             # code that decodes hidden text and runs it
     allow_packages: []           # package names that never need asking about
 
   human-approval:

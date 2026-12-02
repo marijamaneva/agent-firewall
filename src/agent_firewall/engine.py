@@ -13,8 +13,8 @@ from .calls import READ_TOOLS, Action, normalize
 from .detector import Detection, detect, reveal
 from .rules import PRE_RULES, Context, Finding
 from .sensitive import env_file_values, redact
-from .session import Session, add_prompt, add_source
-from .text import clip, flatten, outside_project
+from .session import Session, add_prompt, add_source, add_written
+from .text import clip, expand_path, flatten, outside_project, read_text
 
 SEVERITY = {"allow": 0, "warn": 0, "ask": 1, "deny": 2}
 
@@ -54,11 +54,13 @@ class Engine:
         store: Any,
         audit: Optional[Audit] = None,
         env_loader: Callable[[str], Dict[str, str]] = env_file_values,
+        read_file: Callable[[str], Optional[str]] = read_text,
     ) -> None:
         self.cfg = cfg
         self.store = store
         self.audit = audit
         self.env_loader = env_loader
+        self.read_file = read_file
 
     # --- events ------------------------------------------------------------------
 
@@ -68,8 +70,9 @@ class Engine:
 
     def check_call(self, sid: str, tool: str, tool_input: Any, cwd: str = "") -> Decision:
         t0 = time.perf_counter()
-        a = normalize(tool, tool_input, cwd)
-        ctx = Context(self.cfg, Session(self.store.load(sid)), cwd, self.env_loader)
+        session = Session(self.store.load(sid))
+        a = normalize(tool, tool_input, cwd, self._script_reader(session, cwd))
+        ctx = Context(self.cfg, session, cwd, self.env_loader, self.read_file)
         enforced: List[Finding] = []
         monitored: List[Finding] = []
         for name, rule in PRE_RULES:
@@ -79,6 +82,10 @@ class Engine:
             (enforced if config.enforced(self.cfg, name) else monitored).extend(found)
         worst = max((SEVERITY[f.action] for f in enforced), default=0)
         decision = Decision({0: "allow", 1: "ask", 2: "deny"}[worst], enforced, monitored, a)
+        if session.tainted:
+            written = self._written(a, tool_input, cwd)
+            if written:
+                self.store.update(sid, lambda d: add_written(d, written))
         decision.ms = (time.perf_counter() - t0) * 1000
         self._log(sid, "call", a.summary, decision.action, enforced, monitored, decision.ms, cwd)
         return decision
@@ -105,6 +112,27 @@ class Engine:
         return ins
 
     # --- helpers -----------------------------------------------------------------
+
+    def _script_reader(self, session: Session, cwd: str) -> Optional[Callable[[str], Optional[str]]]:
+        """Reads scripts the agent wrote after reading untrusted content, so running one checks what it holds."""
+        written = session.written
+        if not written:
+            return None
+
+        def read(path: str) -> Optional[str]:
+            full = expand_path(path, cwd)
+            if full not in written:
+                return None
+            text = self.read_file(full)  # what's on disk now; what the agent wrote, if it isn't there
+            return text if text is not None else written[full]
+
+        return read
+
+    @staticmethod
+    def _written(a: Action, tool_input: Any, cwd: str) -> Dict[str, Optional[str]]:
+        """Files a call writes, with their new text when the call gives all of it."""
+        content = tool_input.get("content") if a.tool == "Write" and isinstance(tool_input, dict) else None
+        return {expand_path(p, cwd): content if isinstance(content, str) else None for p in a.paths_written if p and p != "crontab"}
 
     def source_label(self, a: Action, tool: str, tool_input: dict, cwd: str) -> Optional[str]:
         """Where an output came from, if that source is untrusted; None if it's trusted."""
