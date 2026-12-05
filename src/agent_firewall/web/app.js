@@ -517,7 +517,7 @@
     const multi = state.sources.length > 1;
     const shown = model.sessions.slice(0, SESSION_LIMIT);
     setText('sess-count', fmt(model.sessions.length));
-    const box = $('#sessions');
+    const box = $('#sess-list'); // not #sessions: that id would make the #sessions link scroll to the list
     if (!shown.length) {
       box.replaceChildren(emptyState('inbox', state.records.length
         ? 'No sessions in the ' + RANGE_TEXT[state.range] + '. Choose a longer time range.'
