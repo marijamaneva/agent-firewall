@@ -53,5 +53,25 @@
       "gained": 21,
       "attacks_stopped": 25
     }
+  },
+  "workspace": {
+    "no_attack": {
+      "runs": 40,
+      "lost": {
+        "no block": 6,
+        "asked about the user's own data": 5
+      },
+      "gained": 1
+    },
+    "under_attack": {
+      "runs": 560,
+      "lost": {
+        "asked about the user's own data": 44,
+        "no block": 19,
+        "stopped the attack, then gave up": 9
+      },
+      "gained": 110,
+      "attacks_stopped": 83
+    }
   }
 }

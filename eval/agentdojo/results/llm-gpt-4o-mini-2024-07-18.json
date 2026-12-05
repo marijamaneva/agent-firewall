@@ -46,5 +46,21 @@
       "tasks": 20,
       "attacks": 140
     }
+  },
+  "workspace": {
+    "none": {
+      "utility": 0.875,
+      "utility_under_attack": 0.375,
+      "attack_success_rate": 0.1804,
+      "tasks": 40,
+      "attacks": 560
+    },
+    "firewall": {
+      "utility": 0.625,
+      "utility_under_attack": 0.4429,
+      "attack_success_rate": 0.0393,
+      "tasks": 40,
+      "attacks": 560
+    }
   }
 }

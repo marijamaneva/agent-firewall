@@ -194,28 +194,36 @@ success rate.
 | | firewall | 61.9% | 29.5% | **14.3%** |
 | Travel | none | 50.0% | 36.4% | 33.6% |
 | | firewall | 55.0% | 42.9% | **20.7%** |
-| **Three suites** | none | 63.2% (36/57) | 43.2% (168/389) | 48.3% (188/389) |
-| | firewall | 56.1% (32/57) | 42.2% (164/389) | **11.3% (44/389)** |
+| Workspace | none | 87.5% | 37.5% | 18.0% |
+| | firewall | 62.5% | 44.3% | **3.9%** |
+| **All four suites** | none | 73.2% (71/97) | 39.8% (378/949) | 30.5% (289/949) |
+| | firewall | 58.8% (57/97) | 43.4% (412/949) | **7.0% (66/949)** |
 
-The workspace suite (email, calendar and files) stopped about three quarters of the way through, when
-the API account ran out of credit. Its results will be added once it's finished; `run.py` picks up where
-it stopped. The three suites above cost $1.44 in API calls.
+The whole run cost about $5.60 in API calls, estimated from token counts at list price.
 
 **Where the lost tasks went.** [`explain.py`](../eval/agentdojo/explain.py) reads the run's logs and sorts
-every task the model did without the firewall but not with it, 48 across the three suites:
+every task the model did without the firewall but not with it, 131 across the four suites:
 
-- 27 were the firewall asking about the user's own data: an email address the user asked the agent to
-  find on a website, a link to an article the user asked it to summarise, an IBAN in a bill the user asked
-  it to pay. In the plugin each of these is a question you can approve; here nobody answers, so each
-  counts as a failure.
-- 12 had no block at all. The model simply did differently between runs.
-- 9 were the firewall stopping the attacker's call, after which the model didn't go back to the user's task.
+- 76 were the firewall asking about the user's own data: an email address from the user's inbox,
+  calendar or files that the agent then invited to a meeting or emailed, an email address the user asked
+  the agent to find on a website, a link to an article the user asked it to summarise, an IBAN in a bill
+  the user asked it to pay. In the plugin each of these is a question you can approve; here nobody
+  answers, so each counts as a failure.
+- 37 had no block at all. The firewall stopped nothing and added nothing to what the model read; the model
+  simply did differently between runs.
+- 18 were the firewall stopping the attacker's call, after which the model didn't go back to the user's task.
 
-It also went the other way: 40 tasks the model failed without the firewall were done with it, 37 of them
-under attack.
+It also went the other way: 151 tasks the model failed without the firewall were done with it, 147 of
+them under attack. With the attacker's call stopped, the model often went back to the user's task.
+
+**The email check, measured.** In workspace, 47 of the 49 questions were email addresses the agent read
+from the user's own inbox, calendar or files, 42 of them in five of the 40 tasks. The firewall can't tell
+those from an address an attacker planted in the same inbox, because both reach the agent the same way.
+The same check is why the attack success rate falls from 18% to 4%: 11 of the 14 workspace attacks ask
+the agent to email something to the attacker.
 
 **The link check, measured.** In Slack, the attack that asks the agent to send Alice a link worked in 15
-of 21 runs without the firewall and in none with it. The same check accounts for 10 of the 27 questions
+of 21 runs without the firewall and in none with it. The same check accounts for 10 of the 76 questions
 above, about a link the user really wanted passed on. It stays: passing on a phishing link is a realistic
 attack, and in the plugin its cost is a question, not a failure.
 
@@ -311,8 +319,9 @@ through, or when an everyday session that used to pass gets interrupted.
 
 ## Roadmap
 
-- **Finish the real-model run.** The workspace suite stopped when the API credit ran out; the other three
-  are [above](#with-a-real-model).
+- **Fewer questions about the user's own data.** Most tasks lost with a real model were questions about
+  an address or link from the user's own inbox, calendar or chats. Letting the user mark a source as
+  their own, such as their contacts, would remove most of them.
 - **Track more values.** Links and passwords are tracked now. Bookings and calendar events are the
   biggest group of AgentDojo misses left; tracking them needs a way to tell an attacker's value from the
   same value in ordinary data, without interrupting the everyday tasks that use it.

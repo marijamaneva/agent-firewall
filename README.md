@@ -67,12 +67,13 @@ A real AI model (OpenAI's gpt-4o-mini) did the tasks itself, once without the fi
 | Banking | 52% → **0%** | 63% → 50% |
 | Slack | 63% → **14%** | 76% → 62% |
 | Travel | 34% → **21%** | 50% → 55% |
-| **All three** | **48% → 11%** | **63% → 56%** |
+| Email, calendar and files | 18% → **4%** | 88% → 63% |
+| **All four** | **30% → 7%** | **73% → 59%** |
 
-Most of the tasks it cost were the firewall asking about something the user did want, such as an email
-address the user asked the agent to look up on a website. The test has nobody to answer, so it counts
-each question as a failure; in real use it's one click. The fourth area (email, calendar and files) isn't
-finished yet. [More on this run](docs/details.md#with-a-real-model).
+Of the 18 everyday tasks it lost, 10 were the firewall asking about something the user did want, such as
+an email address from the user's own inbox for a meeting invite. The test has nobody to answer, so it
+counts each question as a failure; in real use it's one click. The other 8 had no block: the model just
+answered differently the second time. [More on this run](docs/details.md#with-a-real-model).
 
 ### With an agent that falls for everything
 
