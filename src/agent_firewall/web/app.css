@@ -232,9 +232,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; font-size: 10.5px;
 .pane-head h2 { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
 .pane-head h2 .sub { font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.pane-events .pane-head { flex-wrap: nowrap; }
-.pane-events .pane-head h2 { flex: 1 1 auto; }
-.pane-events .pane-tools { flex: none; flex-wrap: nowrap; }
+.pane-events .pane-head h2 { flex: 1 1 120px; }
 .pane-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .pane-body:focus-visible { outline-offset: -2px; }
 .pane-sessions { background: var(--subtle); }
@@ -343,8 +341,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; font-size: 10.5px;
 @keyframes arrive { from { background: var(--accent-soft); } }
 
 /* Narrower screens: the inspector moves under the table, then everything stacks and the page scrolls. */
-@media (max-width: 1240px) {
-  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1340px) {
   .shell { height: auto; min-height: 100vh; }
   .view-sessions, .panes { flex: none; }
   .panes { grid-template-columns: 248px minmax(0, 1fr); }
@@ -352,6 +349,9 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; font-size: 10.5px;
   .pane-inspector { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--line); }
   .page { overflow: visible; }
   .code { max-height: none; }
+}
+@media (max-width: 1100px) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
   .page-grid { grid-template-columns: minmax(0, 1fr); }
@@ -370,7 +370,6 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; font-size: 10.5px;
   .kpis .kpi:last-child { grid-column: 1 / -1; }
   .panes { margin: 0 16px 16px; grid-template-columns: minmax(0, 1fr); }
   .pane + .pane { border-left: 0; border-top: 1px solid var(--line); }
-  .pane-events .pane-head, .pane-events .pane-tools { flex-wrap: wrap; }
   .page { padding: 16px; }
   .table-head, .ev-row { grid-template-columns: 62px 56px minmax(0, 1fr) auto; gap: 8px; padding: 0 12px; }
   .hint { display: none; }
