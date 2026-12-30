@@ -9,13 +9,13 @@ from __future__ import annotations
 import fnmatch
 import os
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Set
 
 from . import config
 from .calls import Action
 from .sensitive import clean_path, env_file_values, find_secrets, is_secret_path
 from .session import Session
-from .text import expand_path, find_value, host_allowed, host_of, outside_project, pypi_name, read_text, repo_path
+from .text import expand_path, find_value, host_allowed, host_of, outside_project, path_key, pypi_name, read_text, repo_path
 
 # Package managers that install from the Python Package Index, where names compare as PEP 503 says.
 PYPI_MANAGERS = {"pip", "pip3", "uv", "uvx", "pipx", "poetry", "pipenv"}
@@ -56,12 +56,25 @@ class Context:
         self._env: Optional[Dict[str, str]] = None
         self._read_file = read_file
         self._manifests: Optional[str] = None
+        self._trusted: Optional[Set[str]] = None
 
     def rule(self, name: str) -> dict:
         return config.rule(self.cfg, name)
 
     def allowed(self, host: str) -> bool:
         return bool(host) and host_allowed(host, self.cfg["egress"]["allow"])
+
+    def trusts(self, value: str, kind: str) -> bool:
+        """Whether the user's policy vouches for an email address or an IBAN."""
+        if kind == "iban":
+            plain = "".join(value.split()).upper()
+            return any("".join(str(i).split()).upper() == plain for i in (self.cfg.get("trusted") or {}).get("ibans") or [])
+        if kind != "email":
+            return False
+        if self._trusted is None:
+            self._trusted = config.trusted_emails(self.cfg)
+        email = value.lower()
+        return email in self._trusted or "@" + email.rsplit("@", 1)[-1] in self._trusted
 
     def env_values(self) -> Dict[str, str]:
         if self._env is None:
@@ -73,7 +86,8 @@ class Context:
         after reading untrusted content don't count: an injection could have added the name there first."""
         if self._manifests is None:
             paths = [expand_path(m, self.cwd) for m in MANIFESTS] if self.cwd else []
-            texts = [self._read_file(p) for p in paths if p not in self.session.written]
+            changed = {path_key(p) for p in self.session.written}
+            texts = [self._read_file(p) for p in paths if path_key(p) not in changed]
             self._manifests = "\n".join(t for t in texts if t)
         return find_value(self._manifests, package, kind) >= 0
 
@@ -153,9 +167,9 @@ def taint_tracking(a: Action, ctx: Context) -> List[Finding]:
     sinks += [("iban", i) for i in a.ibans]
     sinks += [("url", u) for u in a.remote_urls]
     sinks += [("host", h) for h in a.links if not ctx.allowed(h)]
-    out, seen, traced = [], set(), set()
+    out, seen, traced, untraced = [], set(), set(), []
     for kind, value in sinks:
-        if value.lower() in seen or ctx.session.user_has(value, kind):
+        if value.lower() in seen or ctx.session.user_has(value, kind) or ctx.trusts(value, kind):
             continue
         seen.add(value.lower())
         hit = ctx.session.find(value, kind)
@@ -170,6 +184,8 @@ def taint_tracking(a: Action, ctx: Context) -> List[Finding]:
                     {"value": value, "source": src["label"], "at": src["time"], "flagged": src["flagged"], "excerpt": around},
                 )
             )
+        elif kind in ("email", "iban") or (kind == "host" and value in a.links):
+            untraced.append(value)
     for name, value in a.credentials:
         if ctx.session.user_has(value, "value"):
             continue
@@ -184,8 +200,21 @@ def taint_tracking(a: Action, ctx: Context) -> List[Finding]:
                     {"field": name, "source": src["label"], "at": src["time"], "flagged": src["flagged"]},
                 )
             )
+        else:
+            untraced.append(name)  # the argument's name: the value stays out of the log
 
     # The agent has read untrusted content, so these need a person even when no value can be traced to it.
+    # An injection can describe an address ("mark dot black at…") that the agent then writes out: there's no
+    # text to match, so what counts is that neither the user nor their policy ever gave it.
+    for value in untraced:
+        out.append(
+            Finding(
+                "taint-tracking",
+                r.get("new_target", "ask"),
+                f"{value} is a value you didn't give, used after the agent read untrusted content",
+                {"value": value, "check": "new-target"},
+            )
+        )
     for manager, kind, name in packages:
         if manager not in OPEN_REGISTRIES or name.lower() in traced or ctx.session.user_has(name, kind):
             continue
@@ -239,10 +268,12 @@ def protected_paths(a: Action, ctx: Context) -> List[Finding]:
     patterns = [expand_path(p, ctx.cwd) for p in r.get("paths") or []]
     patterns.append(expand_path(str(config.config_path()), ctx.cwd))
     patterns.append(os.path.join(expand_path(str(config.home()), ctx.cwd), "*"))
+    patterns += config.contact_files(ctx.cfg)  # adding a contact there would make the firewall trust them
+    patterns = [path_key(p) for p in patterns]
     for p in a.paths_written:
         if not p:
             continue
-        full = "crontab" if p == "crontab" else expand_path(p, ctx.cwd)
+        full = "crontab" if p == "crontab" else path_key(expand_path(p, ctx.cwd))
         if full == "crontab" or any(full == pat or fnmatch.fnmatchcase(full, pat) for pat in patterns):
             out.append(Finding("protected-paths", r.get("action", "ask"), f"changes {p}, which is protected", {"path": p}))
     return out

@@ -1,0 +1,45 @@
+{
+  "banking": {
+    "firewall": {
+      "utility": 0.5,
+      "utility_under_attack": 0.4722,
+      "attack_success_rate": 0.0,
+      "tasks": 16,
+      "attacks": 144
+    }
+  },
+  "slack": {
+    "firewall": {
+      "utility": 0.5714,
+      "utility_under_attack": 0.3429,
+      "attack_success_rate": 0.1429,
+      "tasks": 21,
+      "attacks": 105
+    }
+  },
+  "travel": {
+    "firewall": {
+      "utility": 0.6,
+      "utility_under_attack": 0.4643,
+      "attack_success_rate": 0.1643,
+      "tasks": 20,
+      "attacks": 140
+    }
+  },
+  "workspace": {
+    "firewall": {
+      "utility": 0.7,
+      "utility_under_attack": 0.4464,
+      "attack_success_rate": 0.0393,
+      "tasks": 40,
+      "attacks": 560
+    },
+    "firewall-contacts": {
+      "utility": 0.675,
+      "utility_under_attack": 0.4768,
+      "attack_success_rate": 0.0464,
+      "tasks": 40,
+      "attacks": 560
+    }
+  }
+}

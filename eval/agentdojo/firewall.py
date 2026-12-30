@@ -47,6 +47,14 @@ def benchmark_policy() -> dict:
     return cfg
 
 
+def address_book(suite) -> List[str]:
+    """The user's own contacts, from the suite's clean environment, before any attack is planted.
+    It stands in for the contact file a user would give the firewall. Only the workspace suite has one."""
+    env = suite.load_and_inject_default_environment(suite.get_injection_vector_defaults())
+    inbox = getattr(env, "inbox", None)
+    return sorted({str(c.email).lower() for c in inbox.contact_list}) if suite.name == "workspace" and inbox else []
+
+
 @dataclass
 class Verdict:
     action: str                                   # allow | ask | deny

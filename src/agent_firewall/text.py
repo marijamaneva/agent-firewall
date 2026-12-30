@@ -151,11 +151,18 @@ def find_value(text: str, value: str, kind: str) -> int:
     return m.start() if m else -1
 
 
+WINDOWS = os.name == "nt"
+_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
 def expand_path(p: str, cwd: str = "") -> str:
     """An absolute version of a path written in a command or tool call."""
     p = p.strip().strip("'\"")
     if p.startswith("file://"):
         p = p[7:]
+    if WINDOWS:
+        p = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", p)  # Git Bash writes C:/Users as /c/Users
+        p = p + "/" if len(p) == 2 and p[1] == ":" else p
     home = os.path.expanduser("~")
     for var in ("${HOME}", "$HOME"):
         if p.startswith(var):
@@ -166,6 +173,12 @@ def expand_path(p: str, cwd: str = "") -> str:
     return os.path.normpath(p) if p else p
 
 
+def path_key(p: str) -> str:
+    """A path in the form used to compare it with another. Windows ignores case and takes either slash."""
+    return os.path.normcase(p).replace("\\", "/") if WINDOWS else p
+
+
+WINDOWS_SYSTEM_PREFIXES = ("c:/windows/system32/", "c:/program files/", "c:/program files (x86)/")
 SYSTEM_PREFIXES = ("/usr/", "/bin/", "/sbin/", "/etc/", "/opt/homebrew/", "/Library/", "/System/", "/dev/", "/proc/", "/private/etc/")
 
 
@@ -174,11 +187,13 @@ def outside_project(p: str, cwd: str) -> bool:
     if not p or p.startswith("-") or "://" in p:
         return False
     raw = p.strip("'\"")
-    if not raw.startswith(("/", "~", "$HOME", "${HOME}", "..")):
+    if not raw.startswith(("/", "~", "$HOME", "${HOME}", "..")) and not (WINDOWS and (_DRIVE.match(raw) or raw.startswith("\\"))):
         return False
-    full = expand_path(raw, cwd)
+    full = path_key(expand_path(raw, cwd))
+    if WINDOWS and full.startswith(WINDOWS_SYSTEM_PREFIXES):
+        return False
     if cwd:
-        root = os.path.normpath(cwd)
+        root = path_key(expand_path(cwd))
         if full == root or full.startswith(root.rstrip("/") + "/"):
             return False
     return not full.startswith(SYSTEM_PREFIXES)

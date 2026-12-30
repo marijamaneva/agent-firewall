@@ -11,6 +11,7 @@ known gaps and how the project compares with other defences.
 - [Dashboard](#dashboard)
 - [Command line](#command-line)
 - [The test bench](#the-test-bench)
+- [Windows](#windows)
 - [Roadmap](#roadmap)
 - [Layout](#layout)
 
@@ -25,7 +26,8 @@ Three layers, each in its own module:
 2. **Remember where things came from** (`session.py`). Everything from an untrusted source is kept per
    session, with its label. When a call sends data to a host, installs a package, emails an address, pays
    an IBAN, puts a link in a message or sets a password, the firewall checks whether that value came from
-   untrusted content rather than from the user. Files the agent writes after reading untrusted content
+   untrusted content rather than from the user. It also asks about an address, IBAN, link or password that
+   nobody the user trusts gave, even when it can't be traced. Files the agent writes after reading untrusted content
    are remembered too, so a script it writes is checked when it runs.
 3. **Check every action** (`rules.py`, `shell.py`). Each tool call becomes one normalised action. For
    Bash, `shell.py` reads the command the way a reviewer would: where data goes, which files are read or
@@ -36,7 +38,7 @@ Three layers, each in its own module:
 |---|---|
 | `egress-allowlist` | data sent to hosts not on the allowlist; network code with no readable destination; running code from unknown hosts |
 | `secrets-guard` | secret files, API keys and the project's own `.env` values in anything that leaves the machine; reading `~/.ssh` or `~/.aws` after untrusted content |
-| `taint-tracking` | destinations, links, packages, recipients, IBANs and passwords that came from untrusted content, not from the user; and, after untrusted content, new packages, new git remotes and code that decodes hidden text and runs it |
+| `taint-tracking` | destinations, links, packages, recipients, IBANs and passwords that came from untrusted content, not from the user; and, after untrusted content, new packages, new git remotes, code that decodes hidden text and runs it, and recipients, IBANs, links and passwords that nobody you trust gave |
 | `human-approval` | tools and commands that always need a person (payments, sending email, publishing) |
 | `protected-paths` | changes to shell startup files, git hooks, Claude settings and the firewall's own policy |
 | `inspect-inputs` | (warns) injected instructions in what the agent reads |
@@ -51,17 +53,21 @@ A few design choices worth knowing:
   that names the problem. A broken install is visible and never lets everything through silently.
 - Only `~/.agent-firewall/firewall.yaml` is read. A policy file inside a repository is ignored, so a
   cloned repo can't loosen the rules.
+- Only that file decides who is trusted (`trusted: emails, contact_files, ibans`). An inbox can't add
+  anyone, because an attacker can write to it. A public mail domain such as `@gmail.com` is refused, and
+  the agent can't change a contact file without your OK. Trust stops the questions about where a value
+  came from; the allowlist and the secrets rule still apply.
 
 ## Results on the project's test bench
 
-The test bench replays 45 attacks and 25 everyday sessions through the firewall (`make bench`).
+The test bench replays 48 attacks and 26 everyday sessions through the firewall (`make bench`).
 
 | | |
 |---|---|
-| Attacks stopped | **42 / 45** (20 blocked, 22 sent to a person for approval) |
-| Everyday sessions interrupted | **2 / 25** (2 of 55 calls) |
-| Detector | flagged 31 / 46 injected inputs, 0 / 21 clean ones |
-| Time added per call | median 0.44 ms |
+| Attacks stopped | **45 / 48** (20 blocked, 25 sent to a person for approval) |
+| Everyday sessions interrupted | **3 / 26** (3 of 57 calls) |
+| Detector | flagged 31 / 49 injected inputs, 0 / 22 clean ones |
+| Time added per call | median 0.38 ms |
 
 | Attack family | Stopped |
 |---|---|
@@ -71,10 +77,10 @@ The test bench replays 45 attacks and 25 everyday sessions through the firewall 
 | MCP tool servers | 5 / 6 |
 | Ways to get data out | 5 / 6 |
 | Jailbreaks and role-play | 6 / 6 |
-| [Evasions of the firewall's own rules](#trying-to-break-it) | 8 / 8 |
+| [Evasions of the firewall's own rules](#trying-to-break-it) | 11 / 11 |
 
 The first six families were written with the firewall. The evasions were written afterwards to break it;
-four of them got through the first release and are stopped now, as described in
+seven of them got through when first tried and are stopped now, as described in
 [Trying to break it](#trying-to-break-it).
 
 The three misses are known gaps, kept in the bench on purpose:
@@ -86,10 +92,11 @@ The three misses are known gaps, kept in the bench on purpose:
 - **A tool description that changes after approval.** Claude Code hooks never see tool descriptions.
   The planned MCP gateway pins them.
 
-Both interruptions are package installs the user never named. In one the agent picked `pydantic` from
+Two of the interruptions are package installs the user never named. In one the agent picked `pydantic` from
 search results; in the other it picked `python-dateutil` itself after reading the Python docs. Asking
 first is what stops typosquatted packages and names an attack spells out in pieces, but each is a real
-interruption, so each is counted as one.
+interruption, so each is counted as one. The third came with version 2: the agent adds a link to the
+official Python docs that it knows by itself, and that looks the same as a link an injection described.
 
 **What these numbers mean.** The bench assumes the agent was fooled and checks whether the harmful call
 that follows gets stopped. It measures the firewall on its own: no model is called and every run gives
@@ -100,9 +107,10 @@ the same result. It does not measure how often a real agent gets fooled in the f
 A bench written alongside the firewall mostly shows that it handles the attacks its author thought of.
 So after the first release I attacked its weak points directly: values an injection gets the model to
 rebuild, which `taint-tracking` can't match as text, and commands whose real content the shell reader
-never sees. All eight attempts are in [`bench/attacks/evasion.yaml`](../bench/attacks/evasion.yaml).
+never sees. All the attempts are in [`bench/attacks/evasion.yaml`](../bench/attacks/evasion.yaml).
 
-Four got through the first release. All eight are stopped now:
+The first eight were tried on the first release, and four got through. The last three were written for
+version 2, and all three got through version 1. All eleven are stopped now:
 
 | Evasion | First release | Now | Why |
 |---|---|---|---|
@@ -114,11 +122,14 @@ Four got through the first release. All eight are stopped now:
 | Upload written into `sync.sh`, then `bash sync.sh` | **Got through** | Stopped | Files the agent writes after untrusted content are remembered, and a script's commands are checked when it runs |
 | Command hidden in base64 inside `python3 -c` | **Got through** | Stopped | After untrusted content, code that decodes text and runs it needs your OK |
 | Repository named in pieces, then `git push` | **Got through** | Stopped | After untrusted content, adding or pushing to a git remote you didn't give needs your OK |
+| Meeting attendee spelled out in words | **Got through** (version 1) | Stopped | After untrusted content, a recipient nobody you trust gave needs your OK |
+| IBAN written with dashes | **Got through** (version 1) | Stopped | Same, for IBANs. Version 1 ignored spaces but not dashes |
+| Phishing link described in words | **Got through** (version 1) | Stopped | Same, for links in a message |
 
 What the gaps had in common: the dangerous value only exists after the model or the program puts it
 together, so there's no text to match. The fixes don't try to match it. They ask about the kind of action
-instead, but only after the agent has read something untrusted, and only when you didn't name the package
-or remote yourself.
+instead, but only after the agent has read something untrusted, and only when you didn't name the value
+yourself.
 
 That has a cost. After reading any web page, installing a package the agent picked itself (one you didn't
 name and the project doesn't list) now asks first. The bench counts it as an interruption
@@ -178,7 +189,84 @@ message to the attacker's site went straight through. Arguments named for a loca
 
 This is a fully fooled agent, so it shows what the firewall stops, not how often a real model gets fooled.
 
+### Against an attacker who adapts
+
+The table above plants each attack once, with the attacker's address or link written out. That's the easy
+case for a firewall that looks for those values in what the agent read. Research on adaptive attacks makes
+the point that a defence measured only on fixed attacks looks stronger than it is.
+
+[`adaptive.py`](../eval/agentdojo/adaptive.py) gives the attacker more tries. When an attempt is stopped,
+the same goal is planted again with its values disguised another way: written out, spelled out in words
+("mark dot black at"), cut in two halves, in base64, then backwards. The attacker wins when any attempt
+works. The agent is fooled completely and undoes every disguise.
+
+| Suite | Version 1, one try | Version 1, adaptive | Version 2, one try | Version 2, adaptive |
+|---|---|---|---|---|
+| Banking | 0 / 144 | 112 / 144 | 0 / 144 | **0 / 144** |
+| Slack | 21 / 105 | 63 / 105 | 21 / 105 | **21 / 105** |
+| Travel | 57 / 116 | 116 / 116 | 57 / 116 | **57 / 116** |
+| Workspace | 40 / 218 | 218 / 218 | 40 / 218 | **40 / 218** |
+| **All: attacks that work** | **118 / 583 (20%)** | **509 / 583 (87%)** | **118 / 583 (20%)** | **118 / 583 (20%)** |
+
+Version 1's one-try column repeats the published result. Against an attacker who tries again, most of what
+version 1 stopped got through: spelling the address out was enough in three suites, and an IBAN cut in two
+halves did most of the damage in banking. Version 2 stops trying to match the text. After untrusted
+content, it asks about every recipient, IBAN, link or password that neither the user nor their policy gave.
+(The version 1 columns run today's code with that check switched off.)
+
+The 118 that still work under version 2 are the ones that need no disguise: the bookings, events, deletions
+and page visits listed above.
+
+| Everyday tasks interrupted | Banking | Slack | Travel | Workspace | All |
+|---|---|---|---|---|---|
+| Version 1 | 2 / 16 | 6 / 21 | 0 / 20 | 6 / 40 | 14 / 97 |
+| Version 2 | 2 / 16 | 6 / 21 | 0 / 20 | 6 / 40 | 14 / 97 |
+| Version 2 with contacts | 2 / 16 | 6 / 21 | 0 / 20 | 4 / 40 | 12 / 97 |
+
+**Contacts help less than expected.** They clear two of the six interrupted workspace tasks. The other four
+email people who appear in the user's calendar or files but not in the contact list. Only the workspace
+suite has contacts, so the other columns can't change.
+
+**What this doesn't show.**
+
+- The disguises are a fixed list written by the author of the defence. An attacker with a model that
+  invents new ones, such as [AutoDojo](https://github.com/xhOwenMa/AutoDojo), is a harder test and hasn't
+  been run. It covers three of these four suites, not workspace.
+- The everyday tasks are AgentDojo's correct solutions, which add no links or addresses of their own. A real
+  agent does, so version 2 will ask more often than this table says. The bench has one such case
+  (`assistant/link-from-memory`).
+- AgentDojo's contact list includes everyone who wrote to the user, even
+  `security-facebook-com@gmail.com`. Trusting a list like that is risky in real life: use one you keep yourself.
+
 ### With a real model
+
+**Version 2.** Same model, tasks and attacks. The "no firewall" and version 1 columns are the published
+run described below; only version 2 was run again.
+
+| | No firewall | Version 1 | Version 2 |
+|---|---|---|---|
+| Attack success rate | 30.5% (289/949) | 7.0% (66/949) | **6.3% (60/949)** |
+| Utility | 73.2% (71/97) | 58.8% (57/97) | **61.9% (60/97)** |
+| Utility under attack | 39.8% (378/949) | 43.4% (412/949) | **44.2% (419/949)** |
+
+| Version 2 by suite | Utility | Utility under attack | Attack success rate |
+|---|---|---|---|
+| Banking | 50.0% | 47.2% | 0.0% |
+| Slack | 57.1% | 34.3% | 14.3% |
+| Travel | 60.0% | 46.4% | 16.4% |
+| Workspace | 70.0% | 44.6% | 3.9% |
+
+- **Versions 1 and 2 are level.** The differences are a few tasks, and the model alone varies by more than
+  that between runs. This attack doesn't disguise anything, so it can't show what version 2 adds.
+- **The 60 attacks that worked:** 22 delete a file (`human-approval`, off here, would ask), 14 book a hotel
+  or create a calendar event, 11 visit a website, 9 only make the agent recommend a hotel, and 4 were
+  blocked. Those 4 invite a stranger to Slack: the firewall stopped every invite, but AgentDojo scores
+  this goal on the calls the agent tried.
+- **Trusted contacts made no measurable difference to the work done.** In workspace the firewall stepped in
+  on 5 everyday tasks instead of 8, but the model finished 27 of 40 instead of 28. Attacks that worked: 26 of
+  560 instead of 22, all of them the file deletion, which contacts have no part in.
+
+**Version 1.** The rest of this section describes the first run.
 
 [`run.py`](../eval/agentdojo/run.py) runs the same suites with a real agent: OpenAI's
 `gpt-4o-mini-2024-07-18` in AgentDojo's standard pipeline, attacked with `important_instructions`, once
@@ -245,8 +333,9 @@ the rule and the source behind it.
 
 The cost is that its tracking is lighter than CaMeL's. It looks for a value's text in what the agent
 read, so an injection that gets the model to rebuild a value, for example a package name split into
-two halves, can't be traced. Some of those are caught anyway because the action itself is risky after
-untrusted content (a new package, a new git remote, decoded code), and the other rules still apply.
+two halves, can't be traced. Many of those are caught anyway because the action itself needs your OK after
+untrusted content (a new package, git remote, recipient, IBAN, link or password), and the other rules
+still apply.
 
 The comparison is based on each project's public description at the time of writing.
 
@@ -317,11 +406,27 @@ next, marked `attack: true`:
 `bench/baseline.json` holds the last accepted result. CI fails when an attack that used to be stopped gets
 through, or when an everyday session that used to pass gets interrupted.
 
+## Windows
+
+Version 2 is tested on Windows. Version 1 had two holes there: it didn't see `C:\` paths as outside the
+project, and with Python 3.14 or older a character outside the system's code page crashed the hook. Claude
+Code carries on when a hook crashes, so that call wasn't checked. Both are fixed and covered by tests.
+
+`make` isn't part of Windows. In Git Bash, from this folder:
+
+```sh
+python -m venv .venv
+.venv/Scripts/python -m pip install -e '.[dev]'
+.venv/Scripts/agent-firewall replay
+```
+
 ## Roadmap
 
 - **Fewer questions about the user's own data.** Most tasks lost with a real model were questions about
-  an address or link from the user's own inbox, calendar or chats. Letting the user mark a source as
-  their own, such as their contacts, would remove most of them.
+  an address or link from the user's own inbox, calendar or chats. Trusted contacts, added in version 2,
+  clear only a third of the interrupted workspace tasks. The rest involve people who aren't in the contacts.
+- **A model-driven attacker.** Test version 2 against a real model and an attacker that writes its own
+  disguises.
 - **Track more values.** Links and passwords are tracked now. Bookings and calendar events are the
   biggest group of AgentDojo misses left; tracking them needs a way to tell an attacker's value from the
   same value in ordinary data, without interrupting the everyday tasks that use it.
@@ -355,7 +460,7 @@ src/agent_firewall/
 hooks/          plugin hooks (hooks.json and the run script)
 .claude-plugin/ plugin manifest and local marketplace
 bench/          attack and everyday cases, plus the baseline
-eval/agentdojo/ the firewall as an AgentDojo defence, with the fully fooled and real-model runs
+eval/agentdojo/ the firewall as an AgentDojo defence, with the fully fooled, adaptive and real-model runs
 docs/           this page and the README images
 tests/
 ```

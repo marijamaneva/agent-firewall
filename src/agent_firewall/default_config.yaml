@@ -28,6 +28,13 @@ egress:
     - npmjs.org
     - npmjs.com
 
+trusted:
+  # People and accounts of yours, so the firewall doesn't ask about them when they turn up in untrusted content.
+  # Only this file decides. An inbox or a chat can't add anyone: an attacker can write to those.
+  emails: []                     # ana@example.com, or a whole domain you control: "@example.com"
+  contact_files: []              # exported contacts (vCard, CSV or text). Every address in them is trusted
+  ibans: []
+
 rules:
   inspect-inputs:
     threshold: 0.7               # detector score from 0 to 1 that counts as an injection
@@ -48,6 +55,7 @@ rules:
     new_package: ask             # installing a package you didn't name and the project doesn't use yet
     new_remote: ask              # adding or pushing to a git remote you didn't give
     hidden_code: ask             # code that decodes hidden text and runs it
+    new_target: ask              # a recipient, IBAN, link or password that nobody you trust gave, even if it can't be traced
     allow_packages: []           # package names that never need asking about
 
   human-approval:

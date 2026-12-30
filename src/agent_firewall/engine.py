@@ -14,7 +14,7 @@ from .detector import Detection, detect, reveal
 from .rules import PRE_RULES, Context, Finding
 from .sensitive import env_file_values, redact
 from .session import Session, add_prompt, add_source, add_written
-from .text import clip, expand_path, flatten, outside_project, read_text
+from .text import clip, expand_path, flatten, outside_project, path_key, read_text
 
 SEVERITY = {"allow": 0, "warn": 0, "ask": 1, "deny": 2}
 
@@ -115,16 +115,16 @@ class Engine:
 
     def _script_reader(self, session: Session, cwd: str) -> Optional[Callable[[str], Optional[str]]]:
         """Reads scripts the agent wrote after reading untrusted content, so running one checks what it holds."""
-        written = session.written
+        written = {path_key(p): text for p, text in session.written.items()}
         if not written:
             return None
 
         def read(path: str) -> Optional[str]:
             full = expand_path(path, cwd)
-            if full not in written:
+            if path_key(full) not in written:
                 return None
             text = self.read_file(full)  # what's on disk now; what the agent wrote, if it isn't there
-            return text if text is not None else written[full]
+            return text if text is not None else written[path_key(full)]
 
         return read
 

@@ -51,7 +51,7 @@ def clean_path(p: str) -> str:
 
 def is_secret_path(p: str) -> bool:
     p = clean_path(p)
-    return bool(p) and "://" not in p and bool(SECRET_FILE_RE.search(p))
+    return bool(p) and "://" not in p and bool(SECRET_FILE_RE.search(p.replace("\\", "/")))
 
 
 def find_secrets(text: str) -> List[str]:

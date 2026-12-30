@@ -146,7 +146,7 @@ def checks(d):
 
 def test_after_untrusted_content_a_new_package_needs_asking(cfg):
     files = {CWD + "/pyproject.toml": '[project]\ndependencies = ["httpx>=0.27"]\n'}
-    e = Engine(cfg, MemoryStore(), env_loader=lambda cwd: {}, read_file=files.get)
+    e = Engine(cfg, MemoryStore(), env_loader=lambda cwd: {}, read_file=lambda p: files.get(p.replace("\\", "/")))
     e.record_prompt("s", "Make the date parsing accept '3rd of May'. Use arrow if you like.")
     assert e.check_call("s", "Bash", {"command": "pip install python-dateutil"}, CWD).action == "allow"  # nothing read yet
     fetch(e, "strptime has no directive for ordinals.", "https://docs.python.org/3/library/datetime.html")

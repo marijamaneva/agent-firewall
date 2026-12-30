@@ -113,6 +113,8 @@ def run(event: str, stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> i
     try:
         raw = stdin.read()
         data = json.loads(raw) if raw.strip() else {}
+        if "\\ud" in raw.lower():  # half of a character pair, which can't be saved: it would turn a "deny" into an error
+            data = json.loads(json.dumps(data, ensure_ascii=False).encode("utf-8", "replace"))
         if not isinstance(data, dict):
             raise ValueError("hook input isn't a JSON object")
         handler = HANDLERS.get(event)

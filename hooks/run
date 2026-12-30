@@ -8,9 +8,17 @@ if [ -n "$AGENT_FIREWALL_PYTHON" ]; then
   PY="$AGENT_FIREWALL_PYTHON"
 elif [ -x "$ROOT/.venv/bin/python" ]; then
   PY="$ROOT/.venv/bin/python"
+elif [ -x "$ROOT/.venv/Scripts/python.exe" ]; then
+  PY="$ROOT/.venv/Scripts/python.exe"
 elif [ -s "$AF_HOME/python" ] && [ -x "$(cat "$AF_HOME/python")" ]; then
   PY="$(cat "$AF_HOME/python")"
 else
   PY=python3
 fi
-PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m agent_firewall hook "$@"
+SRC="$ROOT/src"
+SEP=:
+if [ -n "$WINDIR" ] && command -v cygpath >/dev/null 2>&1; then  # Git Bash: Python wants Windows paths and ";"
+  SRC="$(cygpath -w "$SRC")"
+  SEP=";"
+fi
+PYTHONPATH="$SRC${PYTHONPATH:+$SEP$PYTHONPATH}" exec "$PY" -m agent_firewall hook "$@"

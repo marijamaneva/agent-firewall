@@ -29,6 +29,11 @@ eval-setup:
 eval-fooled:
 	.venv-eval/bin/python eval/agentdojo/fooled.py
 
+# The same, against an attacker who disguises a stopped attack and tries again. No model needed.
+.PHONY: eval-adaptive
+eval-adaptive:
+	.venv-eval/bin/python eval/agentdojo/adaptive.py
+
 # Why each task done without the firewall wasn't done with it, from the logs of a real-model run (run.py).
 eval-explain:
 	.venv-eval/bin/python eval/agentdojo/explain.py

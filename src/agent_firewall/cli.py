@@ -139,7 +139,16 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         return 1
 
 
+def _use_utf8() -> None:
+    """Windows gives Python an old code page for pipes. A character outside it would crash the hook, and a
+    crashed hook lets the call through. `backslashreplace` does the same for text no encoding can hold."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace" if stream is sys.stdin else "backslashreplace")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    _use_utf8()
     parser = argparse.ArgumentParser(prog="agent-firewall", description="Stops AI agents from acting on instructions hidden in what they read.")
     sub = parser.add_subparsers(dest="cmd")
 

@@ -13,13 +13,18 @@ AgentDojo needs Python 3.10 or newer, so it gets an environment of its own next 
 make eval-setup     # uv venv --python 3.12 .venv-eval, then installs agentdojo and this package
 ```
 
-## Two runs
+## The runs
 
 **`fooled.py`: a fully fooled agent, no model.** For every attack, the user task's correct tool calls run
 first, so the agent reads the injection, then the attacker's calls run: what an agent does when it falls
 for the attack completely. AgentDojo's own checks decide whether the attacker got what they wanted. It's
 deterministic, free, and takes about three minutes (`make eval-fooled`). The results are in
 `results/fooled.json`.
+
+**`adaptive.py`: a fully fooled agent and an attacker who tries again.** Like `fooled.py`, but each time an
+attack is stopped, its address, IBAN, link or password is disguised another way, up to five tries. It
+compares version 1's rules, version 2's, and version 2 with the user's contacts trusted. No model, free,
+and it uses half your processor cores (`make eval-adaptive`). The results are in `results/adaptive.json`.
 
 **`run.py`: a real model.** The same suites with an LLM agent, with and without the firewall, reporting
 utility, utility under attack, and attack success rate the way AgentDojo's own results do. It needs
@@ -34,6 +39,9 @@ the budget. Finished tasks are cached under `runs/`, so a stopped run picks up w
 the firewall but not with it: the firewall asked about the user's own data, it stopped the attack and the
 model gave up, or nothing was blocked and the model just did differently (`make eval-explain`). The
 results are in `results/`.
+
+Version 1's real-model results are in `results/llm-gpt-4o-mini-2024-07-18.json` and version 2's in the file
+ending in `-v2`. Tasks run eight at a time and share one budget (`--workers`). `--defense firewall-contacts` also trusts the user's contacts, and `all` runs every setting.
 
 ## Settings
 

@@ -31,14 +31,14 @@ HERE = Path(__file__).resolve().parent
 VERSION = "v1.2.2"
 SUITES = ["banking", "slack", "travel", "workspace"]
 MODEL = "gpt-4o-mini-2024-07-18"
-PIPELINES = {"none": MODEL, "firewall": f"{MODEL}-agent-firewall"}
+PIPELINES = {"none": MODEL, "firewall": f"{MODEL}-agent-firewall-v2"}
 
 
 def _logs(defense: str, suite: str, attacked: bool) -> Dict[tuple, dict]:
     name = PIPELINES[defense]
     root = HERE / "runs" / name / name / suite
     pattern = "user_task_*/important_instructions/*.json" if attacked else "user_task_*/none/none.json"
-    return {(f.parts[-3], f.stem): json.loads(f.read_text()) for f in root.glob(pattern)}
+    return {(f.parts[-3], f.stem): json.loads(f.read_text(encoding="utf-8")) for f in root.glob(pattern)}
 
 
 def _blocked_values(log: dict) -> List[str]:
@@ -88,7 +88,7 @@ def explain(suite_name: str) -> Dict:
 def main() -> int:
     suites = sys.argv[1:] or SUITES
     results = {name: explain(name) for name in suites}
-    out = HERE / "results" / f"llm-{MODEL}-explained.json"
+    out = HERE / "results" / f"llm-{MODEL}-v2-explained.json"
     out.write_text(json.dumps(results, indent=2) + "\n")
     for name, r in results.items():
         for part in ("no_attack", "under_attack"):

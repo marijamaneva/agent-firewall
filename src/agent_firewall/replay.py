@@ -67,7 +67,7 @@ def _hook(event: str, payload: dict, env: dict) -> dict:
         [sys.executable, "-m", "agent_firewall", "hook", event],
         input=json.dumps({"hook_event_name": event, **payload}),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         env=env,
         timeout=30,
     )
@@ -93,7 +93,7 @@ def run(
     cwd = Path(tempfile.mkdtemp(prefix="agent-firewall-project-")) / str(session.get("project") or "project")
     cwd.mkdir(parents=True, exist_ok=True)
     where = str(cwd)
-    short = lambda text: text.replace(where + os.sep, "")  # noqa: E731 - paths in the transcript, relative to the project
+    short = lambda text: text.replace(where + os.sep, "").replace(where + "/", "")  # noqa: E731 - paths in the transcript, relative to the project
     # The hooks read only this folder's policy, never the person's own ~/.agent-firewall.
     env = dict(os.environ, AGENT_FIREWALL_HOME=str(home), AGENT_FIREWALL_CONFIG=str(home / "firewall.yaml"))
     base = {"session_id": "replay-" + secrets.token_hex(4), "cwd": where}
